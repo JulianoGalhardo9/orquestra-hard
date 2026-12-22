@@ -67,7 +67,7 @@
   }
 
   .btn {
-    @apply inline-flex h-8 items-center gap-2 rounded-full px-4 text-ui font-semibold transition-colors duration-200 ease-expo-out;
+    @apply disabled:cursor-default disabled:opacity-40 inline-flex h-8 items-center gap-2 rounded-full px-4 text-ui font-semibold transition-colors duration-200 ease-expo-out;
   }
   .btn-primary {
     @apply btn bg-fg text-bg hover:bg-fg/85;
@@ -125,6 +125,12 @@
 .react-flow__resize-control.node-resize-line {
   border-color: transparent;
 }
+/* Cards have round corners, so the corner squares move in to sit on the border. */
+.react-flow__resize-control.node-resize-handle.top { margin-top: 4px; }
+.react-flow__resize-control.node-resize-handle.bottom { margin-top: -4px; }
+.react-flow__resize-control.node-resize-handle.left { margin-left: 4px; }
+.react-flow__resize-control.node-resize-handle.right { margin-left: -4px; }
+
 .react-flow__resize-control.node-resize-handle {
   width: 8px;
   height: 8px;
@@ -207,4 +213,139 @@
 }
 .markdown hr {
   border-color: rgb(var(--fg) / 0.1);
+}
+
+/* Roles bring the only color into a node or a message. */
+.role-none,
+.role-lead { --accent: var(--fg); }
+.role-dev { --accent: 61 123 255; }
+.role-reviewer { --accent: 255 92 138; }
+.role-tester { --accent: 43 182 115; }
+.role-architect { --accent: 230 190 80; }
+.role-frontend { --accent: 56 196 222; }
+.role-backend { --accent: 120 140 255; }
+.role-designer { --accent: 232 121 190; }
+.role-security { --accent: 224 82 82; }
+.role-devops { --accent: 150 190 70; }
+.role-data { --accent: 70 190 170; }
+.role-docs { --accent: 180 160 135; }
+
+/* `signal` means only "needs you". */
+.needs-you-dot {
+  background: #ff5a1f;
+  animation: needs-you-pulse 1.6s ease-in-out infinite;
+}
+
+.react-flow__handle {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgb(var(--fg) / 0.7);
+  border-radius: 999px;
+  background: rgb(var(--bg));
+}
+.react-flow__handle:hover {
+  background: rgb(var(--fg));
+}
+
+.react-flow__edge-path.message-edge {
+  stroke: rgb(var(--fg) / 0.6);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: stroke 0.2s;
+}
+.react-flow__edge:hover .react-flow__edge-path.message-edge {
+  stroke: rgb(var(--fg));
+}
+/* The dot at the end of a line is solid: connected. */
+.react-flow__node .react-flow__handle.linked {
+  border-color: rgb(var(--bg));
+  background: rgb(var(--fg));
+  box-shadow: 0 0 0 1px rgb(var(--fg));
+}
+.react-flow__edge-path.selected-edge {
+  stroke: rgb(var(--fg));
+}
+.edge-in-transit {
+  fill: none;
+  stroke: rgb(var(--accent));
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+  animation: edge-dash 0.5s linear infinite;
+}
+.edge-in-transit.backwards {
+  animation-direction: reverse;
+}
+.edge-pulse {
+  fill: rgb(var(--accent));
+  filter: drop-shadow(0 0 5px rgb(var(--accent)));
+}
+@keyframes edge-dash {
+  to { stroke-dashoffset: -12; }
+}
+.edge-in-transit,
+.edge-pulse {
+  pointer-events: none;
+}
+
+/* Choices in the new-terminal window. */
+@layer components {
+  .pick-row {
+    @apply flex h-[52px] cursor-pointer items-center gap-3 rounded-xl px-3 transition-colors duration-200 hover:bg-fg/5;
+  }
+  .pick-row:has(input:checked) {
+    @apply bg-fg/10;
+  }
+  .pick-row:has(input:disabled) {
+    @apply cursor-default opacity-45 hover:bg-transparent;
+  }
+  .role-pick {
+    @apply flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-line px-3 text-ui transition-colors duration-200 hover:border-line-strong;
+  }
+  .role-pick:has(input:checked) {
+    @apply border-accent bg-accent/10 font-semibold;
+  }
+  .pick-row:has(input:focus-visible),
+  .role-pick:has(input:focus-visible) {
+    outline: 2px solid rgb(var(--fg));
+    outline-offset: 1px;
+  }
+}
+
+/* The role color tops each card; neutral nodes stay quiet. */
+.node-card:not(.role-none) {
+  border-top: 2px solid rgb(var(--accent));
+}
+
+/* Connection points show up when they can be used. */
+.react-flow__node .react-flow__handle {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.react-flow__node:hover .react-flow__handle,
+.react-flow__node.selected .react-flow__handle,
+.react-flow__node .react-flow__handle.linked,
+.react-flow__handle.connectingfrom,
+.react-flow__handle.connectingto {
+  opacity: 1;
+}
+
+.react-flow__resize-control.node-grip {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  background: none;
+  top: auto !important;
+  left: auto !important;
+  right: 3px;
+  bottom: 3px;
+  translate: none;
+  transform: none;
+  color: rgb(135 140 148); /* reads on the black terminal and on light notes */
+  cursor: nwse-resize;
+  z-index: 10;
+}
+.react-flow__resize-control.node-grip:hover {
+  color: rgb(190 194 200);
 }

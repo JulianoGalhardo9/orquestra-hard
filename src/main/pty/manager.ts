@@ -1,14 +1,17 @@
+import { delimiter } from 'node:path'
 import * as pty from 'node-pty'
 import type { PtyCreated } from '@shared/ipc'
 import { isInheritedClaudeSessionVar } from '../agents/claude'
 import type { LaunchCommand } from '../agents/types'
-import { forceKillTree, hangUpTree } from '../platform'
+import { forceKillTree, hangUpTree, windowsBuild } from '../platform'
 import { OutputBatcher } from './batcher'
 
 interface Session {
   proc: pty.IPty
   batcher: OutputBatcher
   exited: Promise<void>
+  /** Set once closing starts. The native handle is gone from then on. */
+  closing?: Promise<void>
 }
 
 export interface PtyEvents {
@@ -33,20 +36,31 @@ function terminalEnv(): Record<string, string> {
   return env
 }
 
+export interface OrqEnv {
+  bin: string
+  vars: Record<string, string>
+}
+
+/** Puts `orq` on the PATH. Windows spells the variable `Path`, so the existing key is kept. */
+function withOrq(env: Record<string, string>, { bin, vars }: OrqEnv): Record<string, string> {
+  const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
+  return { ...env, ...vars, [key]: env[key] ? `${bin}${delimiter}${env[key]}` : bin }
+}
+
 /** Owns every PTY process. The renderer only ever refers to them by id. */
 export class PtyManager {
   private sessions = new Map<string, Session>()
 
   constructor(private readonly events: PtyEvents) {}
 
-  create(id: string, size: { cols: number; rows: number }, cwd: string, command: LaunchCommand): PtyCreated {
+  create(id: string, size: { cols: number; rows: number }, cwd: string, command: LaunchCommand, orq?: OrqEnv): PtyCreated {
     if (this.sessions.has(id)) throw new Error(`Terminal ${id} já existe.`)
     const proc = pty.spawn(command.file, command.args, {
       name: 'xterm-256color',
       cols: size.cols,
       rows: size.rows,
       cwd,
-      env: terminalEnv(),
+      env: orq ? withOrq(terminalEnv(), orq) : terminalEnv(),
     })
     const batcher = new OutputBatcher((data) => this.events.data(id, data))
     proc.onData((data) => batcher.push(data))
@@ -59,25 +73,37 @@ export class PtyManager {
       })
     })
     this.sessions.set(id, { proc, batcher, exited })
-    return { pid: proc.pid, label: command.label }
+    return { pid: proc.pid, label: command.label, windowsBuild: windowsBuild() }
+  }
+
+  /**
+   * The process, unless it is closing. On Windows, closing a ConPTY twice or touching it
+   * afterwards corrupts memory and takes the whole app down.
+   */
+  private live(id: string): pty.IPty | undefined {
+    const session = this.sessions.get(id)
+    return session && !session.closing ? session.proc : undefined
   }
 
   write(id: string, data: string): void {
-    this.sessions.get(id)?.proc.write(data)
+    this.live(id)?.write(data)
   }
 
   resize(id: string, cols: number, rows: number): void {
-    this.sessions.get(id)?.proc.resize(cols, rows)
+    this.live(id)?.resize(cols, rows)
   }
 
   /** Asks the whole process tree to close, then force-kills whatever is left after the grace period. */
-  async kill(id: string): Promise<void> {
+  kill(id: string): Promise<void> {
     const session = this.sessions.get(id)
-    if (!session) return
-    const { proc } = session
+    if (!session) return Promise.resolve()
+    return (session.closing ??= this.close(session))
+  }
+
+  private async close({ proc, exited }: Session): Promise<void> {
     hangUpTree(proc.pid, () => proc.kill())
     const timeout = new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), KILL_GRACE_MS))
-    if ((await Promise.race([session.exited, timeout])) === 'timeout') forceKillTree(proc.pid)
+    if ((await Promise.race([exited, timeout])) === 'timeout') forceKillTree(proc.pid)
   }
 
   async killAll(): Promise<void> {

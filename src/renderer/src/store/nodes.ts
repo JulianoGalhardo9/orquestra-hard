@@ -1,12 +1,19 @@
-import type { Node, Viewport, XYPosition } from '@xyflow/react'
-import type { Launch, Workspace, WorkspaceNode } from '@shared/workspace'
+import type { Edge, Node, Viewport, XYPosition } from '@xyflow/react'
+import { ROLES, type RoleId } from '@shared/roles'
+import type { Adapter, Launch, Workspace, WorkspaceEdge, WorkspaceNode } from '@shared/workspace'
 
-export type TerminalFlowNode = Node<{ name: string; launch: Launch }, 'terminal'>
+export type TerminalFlowNode = Node<{ name: string; launch: Launch; role?: RoleId }, 'terminal'>
 export type NoteFlowNode = Node<{ name: string }, 'note'>
 export type CanvasNode = TerminalFlowNode | NoteFlowNode
 
-export const TERMINAL_SIZE = { width: 760, height: 480 }
-export const TERMINAL_MIN = { width: 420, height: 240 }
+export type CanvasEdge = Edge<Record<string, never>, 'message'>
+
+export function toFlowEdge(edge: WorkspaceEdge): CanvasEdge {
+  return { ...edge, type: 'message' }
+}
+
+export const TERMINAL_SIZE = { width: 820, height: 520 }
+export const TERMINAL_MIN = { width: 520, height: 280 }
 export const NOTE_SIZE = { width: 340, height: 260 }
 export const NOTE_MIN = { width: 200, height: 120 }
 
@@ -22,7 +29,7 @@ export function toFlowNode(node: WorkspaceNode): CanvasNode {
     dragHandle: DRAG_HANDLE,
   }
   return node.kind === 'terminal'
-    ? { ...base, type: 'terminal', data: { name: node.name, launch: node.launch } }
+    ? { ...base, type: 'terminal', data: { name: node.name, launch: node.launch, role: node.role } }
     : { ...base, type: 'note', data: { name: node.name } }
 }
 
@@ -37,15 +44,16 @@ export function toWorkspaceNode(node: CanvasNode): WorkspaceNode {
     },
   }
   return node.type === 'terminal'
-    ? { ...base, kind: 'terminal', launch: node.data.launch }
+    ? { ...base, kind: 'terminal', launch: node.data.launch, role: node.data.role }
     : { ...base, kind: 'note' }
 }
 
-export function toWorkspace(meta: Pick<Workspace, 'id' | 'path' | 'name'>, nodes: CanvasNode[], viewport: Viewport): Workspace {
+export function toWorkspace(meta: Pick<Workspace, 'id' | 'path' | 'name'>, nodes: CanvasNode[], edges: CanvasEdge[], viewport: Viewport): Workspace {
   return {
-    version: 1,
+    version: 2,
     ...meta,
     nodes: nodes.map(toWorkspaceNode),
+    edges: edges.map(({ id, source, target }) => ({ id, source, target })),
     viewport,
     updatedAt: new Date().toISOString(),
   }
@@ -56,6 +64,25 @@ export function nextName(prefix: string, nodes: CanvasNode[]): string {
   const pattern = new RegExp(`^${prefix} (\\d+)$`)
   const taken = nodes.map((n) => Number(pattern.exec(n.data.name)?.[1] ?? 0))
   return `${prefix} ${Math.max(0, ...taken) + 1}`
+}
+
+const NAME_PREFIX: Record<Adapter, string> = {
+  shell: 'Terminal',
+  claude: 'Claude',
+  codex: 'GPT',
+  gemini: 'Gemini',
+  opencode: 'OpenCode',
+}
+
+/** An agent with a role is called by it ("Dev"), numbered only when that name is taken. */
+export function defaultName(adapter: Adapter, nodes: CanvasNode[], role?: RoleId): string {
+  if (!role) return nextName(NAME_PREFIX[adapter], nodes)
+  const { name } = ROLES[role]
+  return nameTaken(name, nodes) ? nextName(name, nodes) : name
+}
+
+export function nameTaken(name: string, nodes: CanvasNode[]): boolean {
+  return nodes.some((n) => n.data.name.localeCompare(name, 'pt-BR', { sensitivity: 'base' }) === 0)
 }
 
 const GAP = 24

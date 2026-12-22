@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { WorkspaceNode } from '@shared/workspace'
-import { freeSpot, nextName, toFlowNode, toWorkspaceNode, type CanvasNode } from './nodes'
+import { freeSpot, defaultName, nameTaken, nextName, toFlowNode, toWorkspaceNode, type CanvasNode } from './nodes'
 
 const terminal: WorkspaceNode = {
   kind: 'terminal',
@@ -46,5 +46,23 @@ describe('freeSpot', () => {
     const box = { ...spot, ...size }
     const intersects = box.x < 200 && box.x + 100 > -200 && box.y < 200 && box.y + 100 > -200
     expect(intersects).toBe(false)
+  })
+})
+
+describe('naming a new terminal', () => {
+  const nodes = [{ id: 'a', type: 'note', position: { x: 0, y: 0 }, data: { name: 'Revisão' } }] as Parameters<typeof nameTaken>[1]
+
+  it('suggests a name by what it runs', () => {
+    expect(defaultName('gemini', nodes)).toBe('Gemini 1')
+    expect(defaultName('shell', nodes)).toBe('Terminal 1')
+  })
+
+  it('calls an agent by its role', () => {
+    expect(defaultName('claude', nodes, 'dev')).toBe('Dev')
+  })
+
+  it('refuses a name already on the canvas, ignoring case and accents', () => {
+    expect(nameTaken('revisao', nodes)).toBe(true)
+    expect(nameTaken('Dev', nodes)).toBe(false)
   })
 })

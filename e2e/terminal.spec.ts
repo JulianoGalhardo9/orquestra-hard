@@ -8,6 +8,8 @@ test.beforeAll(async () => {
   const { home, project } = await sandbox()
   ;({ app, page } = await launch(home, project))
   await page.getByRole('button', { name: 'Novo terminal' }).click()
+  await page.getByText(/^Terminal padrão$/).click()
+  await page.getByRole('button', { name: 'Criar terminal' }).click()
   await page.waitForSelector('.xterm-screen')
 })
 
@@ -21,7 +23,11 @@ test('a shell runs inside the project folder at 100%', async () => {
   await expect(page.getByText('Em execução')).toBeVisible({ timeout: 15_000 })
   await expect(zoomLabel(page)).toHaveText('100%')
   await page.locator('.xterm-screen').click()
-  await page.keyboard.type('echo orq-$((40+2)) $(basename "$PWD")')
+  await page.keyboard.type(
+    process.platform === 'win32'
+      ? 'echo "orq-$(40+2) $(Split-Path -Leaf $PWD)"'
+      : 'echo orq-$((40+2)) $(basename "$PWD")',
+  )
   await page.keyboard.press('Enter')
   await page.waitForTimeout(500)
   await page.screenshot({ path: 'test-results/zoom-100.png' })
@@ -37,7 +43,7 @@ test('clicking the node brings it back to 100% with the keyboard', async () => {
   await page.locator('.react-flow__node-terminal').hover()
   await page.getByRole('button', { name: 'Abrir em 100%' }).click()
   await expect(zoomLabel(page)).toHaveText('100%')
-  await page.keyboard.type('echo back-$((1+1))')
+  await page.keyboard.type(process.platform === 'win32' ? 'echo "back-$(1+1)"' : 'echo back-$((1+1))')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(500)
   await page.screenshot({ path: 'test-results/zoom-back.png' })
@@ -50,7 +56,7 @@ test('a mid zoom keeps the terminal visible but not interactive', async () => {
   await page.getByRole('button', { name: 'Abrir em 100%' }).click()
   await expect(zoomLabel(page)).toHaveText('100%')
   await page.waitForTimeout(400)
-  await page.mouse.move(40, 300)
+  await page.mouse.move(280, 300)
   await page.mouse.wheel(0, 40)
   await page.waitForTimeout(400)
   const zoom = Number((await zoomLabel(page).textContent())?.replace('%', ''))

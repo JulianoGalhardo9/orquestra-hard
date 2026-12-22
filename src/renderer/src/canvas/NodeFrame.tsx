@@ -1,9 +1,17 @@
 import { useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
-import { NodeResizer } from '@xyflow/react'
+import { Handle, NodeResizeControl, NodeResizer, Position, useNodeConnections } from '@xyflow/react'
 import { transition } from '@/lib/motion'
+import { LinkOverlay } from './LinkOverlay'
 
 export const HEADER_HEIGHT = 36
+
+const SIDES = [
+  ['left', Position.Left],
+  ['right', Position.Right],
+  ['top', Position.Top],
+  ['bottom', Position.Bottom],
+] as const
 
 interface NodeFrameProps {
   id: string
@@ -16,6 +24,8 @@ interface NodeFrameProps {
   status?: ReactNode
   meta?: ReactNode
   closeLabel: string
+  /** Extra classes on the card, e.g. the role color. */
+  className?: string
   /** When set, closing asks first with this text. */
   confirmClose: string | null
   onClose(): void
@@ -27,6 +37,10 @@ interface NodeFrameProps {
 /** Card shared by every node: header to drag by, resize handles when selected, and closing with confirmation. */
 export function NodeFrame(props: NodeFrameProps) {
   const [confirming, setConfirming] = useState(false)
+  // Sides where a line arrives keep their dot visible: it is the end of the line.
+  const linked = new Set(
+    useNodeConnections({ id: props.id }).map((c) => (c.source === props.id ? c.sourceHandle : c.targetHandle)),
+  )
 
   const requestClose = () => {
     if (props.confirmClose) setConfirming(true)
@@ -48,9 +62,9 @@ export function NodeFrame(props: NodeFrameProps) {
         initial={{ opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={transition.enter}
-        className={`flex h-full w-full flex-col overflow-hidden rounded-node border bg-surface transition-colors duration-200 ${
+        className={`node-card relative flex h-full w-full flex-col overflow-hidden rounded-node border bg-surface transition-colors duration-200 ${
           props.selected ? 'border-fg' : 'border-line'
-        }`}
+        } ${props.className ?? ''}`}
         data-node-id={props.id}
       >
         <header
@@ -95,7 +109,32 @@ export function NodeFrame(props: NodeFrameProps) {
             </div>
           )}
         </div>
+        <LinkOverlay id={props.id} name={props.name} />
       </motion.div>
+      {/* Always there, so resizing does not depend on finding an invisible edge. */}
+      <NodeResizeControl
+        nodeId={props.id}
+        position="bottom-right"
+        minWidth={props.minWidth}
+        minHeight={props.minHeight}
+        className="node-grip"
+        onResizeEnd={props.onResizeEnd}
+      >
+        <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+          <path d="M11 3 L3 11 M11 7.5 L7.5 11" />
+        </svg>
+      </NodeResizeControl>
+      {/* Loose connection mode: a line can start and end on any side. */}
+      {SIDES.map(([id, position]) => (
+        <Handle
+          key={id}
+          type="source"
+          position={position}
+          id={id}
+          className={linked.has(id) ? 'linked' : ''}
+          aria-label={`Ponto de conexão de ${props.name}`}
+        />
+      ))}
     </>
   )
 }

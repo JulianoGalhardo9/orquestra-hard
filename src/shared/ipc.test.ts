@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ptyCreateSchema, ptyWriteSchema } from './ipc'
 
 const id = '6f1c2b8e-3d4a-4f5b-9c6d-7e8f9a0b1c2d'
-const base = { id, cols: 80, rows: 24, workspaceId: 'abc123', name: 'Terminal 1', launch: { adapter: 'shell' } }
+const base = { id, cols: 80, rows: 24, workspaceId: 'abc123', nodeId: 'n1', name: 'Terminal 1', launch: { adapter: 'shell' } }
 
 describe('ipc schemas', () => {
   it('accepts a valid create request', () => {

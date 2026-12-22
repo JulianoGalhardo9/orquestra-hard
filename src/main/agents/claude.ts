@@ -27,16 +27,24 @@ export async function hasClaudeSession(sessionId: string, env: NodeJS.ProcessEnv
   return false
 }
 
-export function claudeArgs(sessionId: string, name: string, resume: boolean): string[] {
-  return resume ? ['--resume', sessionId, '--name', name] : ['--session-id', sessionId, '--name', name]
+/** What connects a session to the canvas: state hooks and the role instructions. */
+export interface ClaudeExtras {
+  settings: string
+  prompt: string
+}
+
+export function claudeArgs(sessionId: string, name: string, resume: boolean, extras?: ClaudeExtras): string[] {
+  const args = resume ? ['--resume', sessionId, '--name', name] : ['--session-id', sessionId, '--name', name]
+  if (extras) args.push('--settings', extras.settings, '--append-system-prompt', extras.prompt)
+  return args
 }
 
 /** Starts a new Claude Code session, or resumes it when it already has a conversation. */
-export async function claudeLaunch(sessionId: string, name: string): Promise<LaunchCommand> {
+export async function claudeLaunch(sessionId: string, name: string, extras?: ClaudeExtras): Promise<LaunchCommand> {
   const file = await findExecutable('claude')
   if (!file) throw new Error('Claude Code não encontrado. Instale o `claude` e confira se ele está no PATH.')
   const resume = await hasClaudeSession(sessionId)
-  return { file, args: claudeArgs(sessionId, name, resume), label: resume ? 'claude · retomado' : 'claude' }
+  return { file, args: claudeArgs(sessionId, name, resume, extras), label: resume ? 'claude · retomado' : 'claude' }
 }
 
 /** Configuration the user chose, which every terminal should keep. */

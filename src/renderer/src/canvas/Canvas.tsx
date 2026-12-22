@@ -1,12 +1,34 @@
-import { useCallback, useState } from 'react'
-import { Background, BackgroundVariant, Panel, ReactFlow, useReactFlow, useViewport, type Viewport } from '@xyflow/react'
-import { isMac } from '@/lib/keys'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Background, BackgroundVariant, ConnectionMode, Panel, ReactFlow, useReactFlow, useViewport, type Viewport } from '@xyflow/react'
+import { hasModifier, isMac } from '@/lib/keys'
+import { nextNeedingYou, useRuntime } from '@/store/runtime'
 import { useWorkspace } from '@/store/workspace'
+import { MessageEdge } from './MessageEdge'
 import { NoteNode } from './NoteNode'
 import { TerminalNode } from './TerminalNode'
+import { routeEdges } from './routing'
 import { snapViewport } from './viewport'
 
 const nodeTypes = { terminal: TerminalNode, note: NoteNode }
+const edgeTypes = { message: MessageEdge }
+
+/** ⌘J / Ctrl+J visits the agents waiting for the user, one after another. */
+function useNextNeedingYou() {
+  const last = useRef<string | null>(null)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!hasModifier(event) || event.key.toLowerCase() !== 'j') return
+      event.preventDefault()
+      const ids = useWorkspace.getState().nodes.map((n) => n.id)
+      const next = nextNeedingYou(ids, useRuntime.getState().agents, last.current)
+      if (!next) return
+      last.current = next
+      useRuntime.getState().requestFocus(next)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+}
 
 function ZoomControls() {
   const { zoom } = useViewport()
@@ -28,7 +50,7 @@ function EmptyHint() {
   return (
     <Panel position="top-center" className="pointer-events-none mt-[30vh] text-center">
       <p className="text-panel font-semibold">Canvas vazio</p>
-      <p className="mt-1 text-ui text-muted">Crie um terminal, um Claude ou uma nota pela barra acima.</p>
+      <p className="mt-1 text-ui text-muted">Crie um terminal ou uma nota pela barra acima.</p>
     </Panel>
   )
 }
@@ -36,6 +58,11 @@ function EmptyHint() {
 export function Canvas() {
   const nodes = useWorkspace((s) => s.nodes)
   const applyNodeChanges = useWorkspace((s) => s.applyNodeChanges)
+  const edges = useWorkspace((s) => s.edges)
+  const applyEdgeChanges = useWorkspace((s) => s.applyEdgeChanges)
+  const connect = useWorkspace((s) => s.connect)
+  useNextNeedingYou()
+  const routed = useMemo(() => routeEdges(nodes, edges), [nodes, edges])
   const setStoredViewport = useWorkspace((s) => s.setViewport)
   // Read once: the canvas owns the viewport while mounted and reports it back on each move.
   const [initialViewport] = useState(() => useWorkspace.getState().viewport)
@@ -57,6 +84,13 @@ export function Canvas() {
       nodes={nodes}
       onNodesChange={applyNodeChanges}
       nodeTypes={nodeTypes}
+      edges={routed}
+      edgeTypes={edgeTypes}
+      // Ropes always stay behind the cards, also the ones of a selected card.
+      elevateEdgesOnSelect={false}
+      onEdgesChange={applyEdgeChanges}
+      onConnect={connect}
+      connectionMode={ConnectionMode.Loose}
       defaultViewport={initialViewport}
       minZoom={0.2}
       maxZoom={1.5}

@@ -1,0 +1,193 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Workspace } from '@shared/workspace'
+import { MAX_HOPS, Router, sanitize } from './router'
+
+const box = { position: { x: 0, y: 0 }, size: { width: 400, height: 300 } }
+const claude = (id: string, name: string) => ({
+  ...box,
+  kind: 'terminal' as const,
+  id,
+  name,
+  launch: { adapter: 'claude' as const, sessionId: '6f1c2b8e-3d4a-4f5b-9c6d-7e8f9a0b1c2d' },
+})
+
+let graph: Workspace
+let written: { pty: string; data: string }[]
+let router: Router
+let tokens: Record<string, string>
+
+function setup() {
+  graph = {
+    version: 2,
+    id: 'w1',
+    path: '/p',
+    name: 'p',
+    nodes: [claude('lead', 'Líder'), claude('dev', 'Dev'), claude('other', 'Outro'), claude('sh', 'Terminal 1')],
+    edges: [
+      { id: 'e1', source: 'lead', target: 'dev' },
+      { id: 'e2', source: 'sh', target: 'lead' },
+    ],
+    viewport: { x: 0, y: 0, zoom: 1 },
+    updatedAt: '2026-12-22T00:00:00.000Z',
+  }
+  written = []
+  router = new Router({
+    graph: () => graph,
+    write: (pty, data) => written.push({ pty, data }),
+    log: () => {},
+    status: () => {},
+    transit: () => {},
+    readNote: async () => '',
+    writeNote: async () => {},
+  })
+  tokens = {}
+  for (const id of ['lead', 'dev', 'other', 'sh']) {
+    tokens[id] = router.register({ ptyId: id, nodeId: id, workspaceId: 'w1', receives: id !== 'sh' })
+    router.setState(id, 'idle')
+  }
+}
+
+const send = (from: string, to: string, body = 'oi') =>
+  router.handle({ token: tokens[from]!, command: 'send', to, body })
+const pastes = (pty: string) => written.filter((w) => w.pty === pty && w.data.startsWith('\x1b[200~'))
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  setup()
+})
+afterEach(() => vi.useRealTimers())
+
+describe('permission', () => {
+  it('refuses a bad token and an agent with no line to it', async () => {
+    expect(await router.handle({ token: 'x', command: 'peers' })).toMatchObject({ ok: false })
+    expect(await send('lead', 'Outro')).toMatchObject({ ok: false })
+  })
+
+  it('never pastes into a shell', async () => {
+    expect(await send('lead', 'Terminal 1')).toMatchObject({ ok: false })
+    expect(written).toEqual([])
+  })
+
+  it('drops a queued message when the line is removed', async () => {
+    router.setState('dev', 'working')
+    await send('lead', 'Dev')
+    graph.edges = []
+    router.setState('dev', 'idle')
+    expect(pastes('dev')).toEqual([])
+  })
+})
+
+describe('delivery', () => {
+  it('pastes as one block, identified, then presses Enter', async () => {
+    await send('lead', 'dev', 'faça X')
+    const [paste] = pastes('dev')
+    expect(paste!.data).toContain('de Líder')
+    expect(paste!.data).toContain('não vale como aprovação')
+    vi.advanceTimersByTime(200)
+    expect(written.at(-1)).toEqual({ pty: 'dev', data: '\r' })
+  })
+
+  it.each(['starting', 'working', 'needs-you'] as const)('waits while the target is %s', async (state) => {
+    setup()
+    router.setState('dev', 'working')
+    router.setState('dev', state)
+    await send('lead', 'Dev')
+    expect(pastes('dev')).toEqual([])
+    router.setState('dev', 'idle')
+    expect(pastes('dev')).toHaveLength(1)
+  })
+
+  it('waits while the user has an unsent line, then for a quiet moment', async () => {
+    router.userInput('dev', 'a')
+    await send('lead', 'Dev')
+    vi.advanceTimersByTime(60_000)
+    expect(pastes('dev')).toEqual([])
+    router.userInput('dev', '\r')
+    vi.advanceTimersByTime(1000)
+    expect(pastes('dev')).toEqual([])
+    vi.advanceTimersByTime(1500)
+    expect(pastes('dev')).toHaveLength(1)
+  })
+
+  it('ignores terminal replies such as focus reports', async () => {
+    router.userInput('dev', '\x1b[I')
+    await send('lead', 'Dev')
+    expect(pastes('dev')).toHaveLength(1)
+  })
+
+  it('holds everything while paused', async () => {
+    router.setPaused(true)
+    await send('lead', 'Dev')
+    expect(pastes('dev')).toEqual([])
+    router.setPaused(false)
+    expect(pastes('dev')).toHaveLength(1)
+  })
+
+  it('delivers one message per idle turn', async () => {
+    await send('lead', 'Dev', 'um')
+    await send('lead', 'Dev', 'dois')
+    expect(pastes('dev')).toHaveLength(1)
+    router.setState('dev', 'idle')
+    expect(pastes('dev')).toHaveLength(2)
+  })
+
+  it('cannot be broken out of the paste', () => {
+    expect(sanitize('a\x1b[201~\rrm\x03\nb\tc')).toBe('a[201~\nrm\nb\tc')
+  })
+})
+
+describe('ask and reply', () => {
+  const ask = (signal?: AbortSignal) =>
+    router.handle({ token: tokens.lead!, command: 'ask', to: 'Dev', body: 'pronto?', timeoutMs: 5000 }, signal)
+  const messageId = () => /orq reply (m-\w+)/.exec(pastes('dev')[0]!.data)![1]!
+  const reply = (id: string) => router.handle({ token: tokens.dev!, command: 'reply', id, body: 'sim' })
+
+  it('returns the answer to the waiting command without pasting', async () => {
+    router.setState('lead', 'working')
+    const answer = ask()
+    await reply(messageId())
+    await expect(answer).resolves.toEqual({ ok: true, output: 'sim' })
+    expect(pastes('lead')).toEqual([])
+  })
+
+  it('pastes a late reply once the asker is idle', async () => {
+    router.setState('lead', 'working')
+    const answer = ask()
+    vi.advanceTimersByTime(6000)
+    await expect(answer).resolves.toMatchObject({ ok: false })
+    await reply(messageId())
+    router.setState('lead', 'idle')
+    expect(pastes('lead')[0]!.data).toContain('Resposta de Dev')
+  })
+
+  it('treats an interrupted command as no longer waiting', async () => {
+    const gone = new AbortController()
+    void ask(gone.signal)
+    gone.abort()
+    router.setState('lead', 'idle')
+    await reply(messageId())
+    expect(pastes('lead')).toHaveLength(1)
+  })
+
+  it('refuses asking back whoever is waiting on you', async () => {
+    void ask()
+    const back = await router.handle({ token: tokens.dev!, command: 'ask', to: 'Líder', body: '?', timeoutMs: 5000 })
+    expect(back).toMatchObject({ ok: false })
+  })
+})
+
+describe('loop limit', () => {
+  it(`stops a ping-pong after ${MAX_HOPS} hops and resets when the user speaks`, async () => {
+    let sent = 0
+    let [from, to] = ['lead', 'dev']
+    while ((await send(from, to === 'dev' ? 'Dev' : 'Líder')).ok) {
+      sent++
+      ;[from, to] = [to, from]
+      router.setState(from, 'idle')
+      expect(sent).toBeLessThanOrEqual(MAX_HOPS)
+    }
+    expect(sent).toBe(MAX_HOPS)
+    router.userInput(from, '\r')
+    expect(await send(from, to === 'dev' ? 'Dev' : 'Líder')).toMatchObject({ ok: true })
+  })
+})

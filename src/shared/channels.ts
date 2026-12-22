@@ -16,4 +16,10 @@ export const IPC = {
   workspaceInitial: 'workspace:initial',
   noteRead: 'note:read',
   noteWrite: 'note:write',
+  agentStatus: 'agent:status',
+  transit: 'bus:transit',
+  busPause: 'bus:pause',
+  noteChanged: 'note:changed',
+  agentsInstalled: 'agents:installed',
+  filesList: 'files:list',
 } as const

@@ -1,5 +1,9 @@
 # Decisões de arquitetura
 
+## 2026-12-22: conexões como cordas
+
+A pedido do usuário, a linha ortogonal virou corda: pontos com integração de Verlet que caem e balançam, sem biblioteca nova. Fica sempre atrás deles e só anima enquanto se move.
+
 ## 2026-12-21: electron-vite com preload em CommonJS
 
 electron-vite 6 separa main, preload e renderer com o mesmo Vite do portfólio. O preload roda com `sandbox: true`, que não aceita ES modules nem pacotes de `node_modules`. Por isso ele sai como `.cjs` e só importa `electron` e `src/shared/channels.ts`, sem zod. A validação com zod fica no main.
@@ -31,3 +35,31 @@ O id do workspace é um hash do caminho absoluto, então a mesma pasta sempre ab
 ## 2026-12-21: terminais não herdam a sessão de quem abriu o app
 
 Quando o app é aberto de dentro de um Claude Code, o ambiente traz `CLAUDECODE`, `CLAUDE_CODE_*` e um token de mensagens. Um Claude dentro do app se achava sessão filha e parava de salvar a conversa, e o token vazava. Essas variáveis são removidas do ambiente de cada PTY; `CLAUDE_CONFIG_DIR` é mantida.
+
+## 2026-12-22: `orq` roda com o Node do próprio app
+
+O main grava lançadores `orq` (sh e, no Windows, cmd) que executam `out/main/orq.js` com `ELECTRON_RUN_AS_NODE`. O agente não precisa de Node instalado. A CLI só usa módulos nativos e manda uma linha JSON por conexão.
+
+## 2026-12-22: named pipe adiantado da Fase 3
+
+Sem ele a Fase 2 não poderia ser testada no Windows. O pipe usa a permissão padrão do sistema (outros usuários não escrevem nele) e cada pedido exige o token do terminal.
+
+## 2026-12-22: só agentes com hooks recebem mensagens
+
+Colar texto e Enter num shell executaria o que outro agente escreveu. Shells podem usar `orq`, mas não são destino. O corpo perde caracteres de controle para não encerrar o bracketed paste.
+
+## 2026-12-22: o app não pré-autoriza o `orq` no Claude Code
+
+O arquivo de `--settings` só registra hooks de estado. Liberar `Bash(orq:*)` fica a cargo do usuário, no pedido de permissão do próprio Claude.
+
+## 2026-12-22: entrega só com o destino ocioso e a linha do usuário vazia
+
+A fila espera o estado `idle`, nenhum texto digitado sem enviar e 2 s de silêncio. O limite é de 8 saltos; o contador zera quando o usuário envia algo. "Pausar tudo" segura mensagens e respostas.
+
+## 2026-12-22: terminal com aparência padrão
+
+O tema, a fonte e o espaçamento do projeto atrapalhavam o desenho das CLIs. O xterm usa as cores padrão, fonte do sistema e `windowsPty` no Windows. O visual do app fica fora do terminal.
+
+## 2026-12-22: um só "Novo terminal", com escolha do que rodar
+
+A pedido do usuário, Codex e OpenCode entram antes da Fase 5, sem hooks nem retomada. Como não informam estado, enviam mensagens pelo `orq` mas não recebem.

@@ -2,33 +2,44 @@
 
 Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada fase.
 
-## Onde estamos (2026-12-21)
+## Onde estamos (2026-12-22)
 
-- **Fase 0, prova técnica**: concluída.
-- **Fase 1, canvas**: concluída e verificada no macOS.
-- **Próximo passo**: Fase 2, orquestra (`orq`, bus, conexões, papéis, estados por hooks, pulso, "Pausar tudo", `⌘J`/`Ctrl+J`). Fecha o MVP. Comece apresentando o plano e esperando o ok, como pede o CLAUDE.md.
+- **Fase 0 e Fase 1**: concluídas.
+- **Fase 2, orquestra**: implementada, **ainda não fechada**. Falta ver dois ou três Claudes conversando no app.
+- **Próximo passo**: o roteiro "Fechar a Fase 2" abaixo.
 
 ## O que já funciona
 
-- Tela de boas-vindas: "Abrir projeto" (escolher pasta) e lista de recentes.
-- Canvas com pan e zoom. Terminal interativo só em 100%; de 50% a 100% aparece sem receber mouse; abaixo de 50% vira resumo das últimas linhas. "Abrir em 100%" leva o canvas ao nó e dá o foco ao terminal.
-- Nós: "Novo terminal" (shell), "Novo Claude" e "Nova nota". Nascem num espaço livre perto do centro, já selecionados. Arrastar pelo cabeçalho, redimensionar pelas bordas.
-- Terminais abrem na pasta do projeto. Saída do PTY em lotes, direto para o xterm.
-- Claude: inicia com `--session-id`, retoma com `--resume` quando a conversa existe (cabeçalho "claude · retomado"). "Retomar sessão" se ele for encerrado.
-- Notas em markdown (`react-markdown` + `remark-gfm`): clique duplo para editar, Esc para sair.
-- Encerrar terminal em execução ou nota com texto pede confirmação.
-- Salvamento automático em `~/.orquestra/workspaces/<id>/` (`workspace.json` versionado e `notes/*.md`), com escrita atômica. Nada é gravado na pasta do projeto.
+- Fases 0 e 1: canvas, terminais, Claude com retomada, notas e salvamento automático em `~/.orquestra/`.
+- Conexões pelo botão "Conectar" da barra de cima ou arrastando entre os quatro lados; "Desconectar" na linha selecionada. Salvas no `workspace.json` (versão 2).
+- `orq peers | send | ask | reply | note read|write` por socket local (named pipe no Windows), com token por terminal. Histórico em `messages.jsonl`.
+- 12 papéis (de Líder a Documentação) escolhidos ao criar o Claude, na janela "Novo terminal".
+- Estados por hooks, contador de fila, pulso na linha, "Pausar tudo", botão "esperando" e `⌘J`/`Ctrl+J`.
+
+- Barra de arquivos do projeto à esquerda, recolhível; só navega, não abre arquivos.
+- "Novo terminal" abre uma janela com logos (Claude, GPT/Codex, Gemini, OpenCode, terminal padrão) e campo de nome, sem nomes repetidos. Codex, Gemini e OpenCode não foram testados (não instalados).
 
 ## Verificado e não verificado
 
 | Item | macOS | Windows |
 |---|---|---|
-| `npm run check` (37 testes) | passa | não rodado |
-| `npm run test:e2e` (6 testes) | passa | não rodado |
-| Claude dentro do app e retomada | verificado à mão | não testado |
+| `npm run check` | não rodado na Fase 2 | passa |
+| `npm run test:e2e` (10 testes) | não rodado na Fase 2 | passa |
+| `orq` pelo PowerShell (nota e perda de acesso) | não testado | passa no teste do app |
+| Entrega de mensagem a um Claude real | não testado | não testado |
+| `ask`, `reply`, limite de saltos, pausa | só testes unitários | só testes unitários |
 | `npm run build` | não rodado | não rodado |
 
-O código para Windows está escrito em `src/main/platform.ts` (PowerShell, `taskkill /T`, botões de janela, busca de executável com `PATHEXT`), mas nunca rodou numa máquina Windows.
+## Fechar a Fase 2
+
+1. `npm run dev`, abrir um projeto e criar um Claude. Aceitar a pergunta de confiança, se concordar.
+2. O estado deve ir de "Iniciando" para "Ocioso". Se ficar em "Iniciando", os hooks não rodaram.
+3. Criar três Claudes escolhendo os papéis Líder, Dev e Revisor e ligar o Líder aos outros.
+4. Dar uma tarefa ao Líder. Conferir "Trabalhando", "Precisa de você", entrega só com o destino ocioso e a resposta.
+5. Apertar Esc durante uma resposta: deve voltar a "Ocioso" (o hook `Interrupt` não foi confirmado na versão 2.1.355).
+
+Teste automático com o Claude real (gasta tokens, pede uma pasta já confiada):
+`ORQ_E2E_CLAUDE=1 ORQ_E2E_PROJECT=<pasta> npx playwright test claude`
 
 ## Começar numa máquina nova
 

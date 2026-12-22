@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { migrateWorkspace, type Workspace } from './workspace'
 
 const workspace: Workspace = {
-  version: 1,
+  version: 2,
   id: 'abc123',
   path: '/tmp/project',
   name: 'project',
@@ -17,6 +17,7 @@ const workspace: Workspace = {
     },
     { kind: 'note', id: 'n2', name: 'Nota 1', position: { x: 800, y: 0 }, size: { width: 320, height: 240 } },
   ],
+  edges: [{ id: 'e1', source: 'n1', target: 'n2' }],
   viewport: { x: 0, y: 0, zoom: 1 },
   updatedAt: '2026-12-21T12:00:00.000Z',
 }
@@ -24,6 +25,11 @@ const workspace: Workspace = {
 describe('migrateWorkspace', () => {
   it('accepts the current version as is', () => {
     expect(migrateWorkspace(structuredClone(workspace))).toEqual(workspace)
+  })
+
+  it('brings a version 1 canvas up with no connections', () => {
+    const old = { ...structuredClone(workspace), version: 1, edges: undefined }
+    expect(migrateWorkspace(old)).toEqual({ ...workspace, edges: [] })
   })
 
   it('refuses unknown or missing versions', () => {

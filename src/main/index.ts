@@ -1,6 +1,8 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import {
+  busPauseSchema,
+  filesListSchema,
   IPC,
   noteReadSchema,
   noteWriteSchema,
@@ -10,14 +12,19 @@ import {
   ptyWriteSchema,
   workspaceOpenSchema,
 } from '@shared/ipc'
-import { workspaceSchema, type Launch, type Workspace } from '@shared/workspace'
+import { workspaceSchema, type Workspace } from '@shared/workspace'
 import { claudeLaunch } from './agents/claude'
+import { cliLaunch, PLAIN_CLIS } from './agents/cli'
+import { agentPrompt, stateFromHook, writeHookSettings } from './agents/orchestra'
 import { shellLaunch } from './agents/shell'
-import type { LaunchCommand } from './agents/types'
+import { Router } from './bus/router'
+import { startBus, type BusHandler } from './bus/server'
+import { installShims } from './bus/shims'
 import { resolveLoginPath } from './env'
-import { isMac } from './platform'
-import { PtyManager } from './pty/manager'
-import { WorkspaceStore } from './store/workspaces'
+import { findExecutable, isMac } from './platform'
+import { PtyManager, type OrqEnv } from './pty/manager'
+import { listFolder } from './store/files'
+import { orqHome, WorkspaceStore } from './store/workspaces'
 
 let mainWindow: BrowserWindow | null = null
 
@@ -26,10 +33,44 @@ const store = new WorkspaceStore()
 /** Workspaces opened in this run. The renderer refers to them by id; paths stay here. */
 const opened = new Map<string, string>()
 
+/** Last saved canvas of each open workspace: who is connected to whom. */
+const graphs = new Map<string, Workspace>()
+
+const send = (channel: string, payload: unknown) => {
+  if (mainWindow && !mainWindow.webContents.isDestroyed()) mainWindow.webContents.send(channel, payload)
+}
+
 const ptys = new PtyManager({
-  data: (id, data) => mainWindow?.webContents.send(IPC.ptyData, { id, data }),
-  exit: (id, exitCode) => mainWindow?.webContents.send(IPC.ptyExit, { id, exitCode }),
+  data: (id, data) => send(IPC.ptyData, { id, data }),
+  exit: (id, exitCode) => {
+    router.exited(id)
+    send(IPC.ptyExit, { id, exitCode })
+  },
 })
+
+const router = new Router({
+  graph: (workspaceId) => graphs.get(workspaceId),
+  write: (ptyId, data) => ptys.write(ptyId, data),
+  log: (workspaceId, entry) => void store.logMessage(workspaceId, entry).catch(() => {}),
+  status: (status) => send(IPC.agentStatus, status),
+  transit: (transit) => send(IPC.transit, transit),
+  readNote: (workspaceId, noteId) => store.readNote(workspaceId, noteId),
+  writeNote: async (workspaceId, noteId, body) => {
+    await store.writeNote(workspaceId, noteId, body)
+    send(IPC.noteChanged, { noteId })
+  },
+})
+
+const onBusRequest: BusHandler = async (request, signal) => {
+  if (request.command !== 'hook') return router.handle(request, signal)
+  const terminal = router.terminalFor(request.token)
+  const state = stateFromHook(request.event, request.payload)
+  if (terminal && state) router.setState(terminal.ptyId, state)
+  return { ok: true, output: '' }
+}
+
+/** Filled once at startup: where the bus listens and where `orq` lives. */
+let orchestra: { address: string; bin: string; settings: string }
 
 /** Only our own window may drive the main process. */
 function fromMainWindow(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
@@ -42,6 +83,7 @@ function guard(event: IpcMainInvokeEvent): void {
 
 function remember(workspace: Workspace): Workspace {
   opened.set(workspace.id, workspace.path)
+  graphs.set(workspace.id, workspace)
   return workspace
 }
 
@@ -49,10 +91,6 @@ function openedPath(workspaceId: string): string {
   const path = opened.get(workspaceId)
   if (!path) throw new Error('Workspace não está aberto.')
   return path
-}
-
-function resolveLaunch(launch: Launch, name: string): Promise<LaunchCommand> | LaunchCommand {
-  return launch.adapter === 'claude' ? claudeLaunch(launch.sessionId, name) : shellLaunch()
 }
 
 /** `--workspace=<folder>` opens that folder at launch. */
@@ -66,12 +104,44 @@ function registerIpc(): void {
     guard(event)
     const input = ptyCreateSchema.parse(raw)
     const cwd = openedPath(input.workspaceId)
-    const command = await resolveLaunch(input.launch, input.name)
-    return ptys.create(input.id, input, cwd, command)
+    const isClaude = input.launch.adapter === 'claude'
+    const command =
+      input.launch.adapter === 'claude'
+        ? await claudeLaunch(input.launch.sessionId, input.name, {
+            settings: orchestra.settings,
+            prompt: agentPrompt(input.name, input.role),
+          })
+        : input.launch.adapter === 'shell'
+          ? shellLaunch()
+          : await cliLaunch(input.launch.adapter)
+    const token = router.register({
+      ptyId: input.id,
+      nodeId: input.nodeId,
+      workspaceId: input.workspaceId,
+      receives: isClaude,
+    })
+    const env: OrqEnv = {
+      bin: orchestra.bin,
+      vars: {
+        ORQ_SOCKET: orchestra.address,
+        ORQ_NODE_ID: input.nodeId,
+        ORQ_TOKEN: token,
+        ORQ_NODE: process.execPath,
+        ORQ_CLI: join(__dirname, 'orq.js'),
+      },
+    }
+    try {
+      return ptys.create(input.id, input, cwd, command, env)
+    } catch (error) {
+      router.exited(input.id)
+      throw error
+    }
   })
   ipcMain.on(IPC.ptyWrite, (event, raw) => {
     const input = ptyWriteSchema.safeParse(raw)
-    if (fromMainWindow(event) && input.success) ptys.write(input.data.id, input.data.data)
+    if (!fromMainWindow(event) || !input.success) return
+    router.userInput(input.data.id, input.data.data)
+    ptys.write(input.data.id, input.data.data)
   })
   ipcMain.on(IPC.ptyResize, (event, raw) => {
     const input = ptyResizeSchema.safeParse(raw)
@@ -80,6 +150,25 @@ function registerIpc(): void {
   ipcMain.on(IPC.ptyKill, (event, raw) => {
     const input = ptyKillSchema.safeParse(raw)
     if (fromMainWindow(event) && input.success) void ptys.kill(input.data.id)
+  })
+
+  ipcMain.handle(IPC.filesList, (event, raw) => {
+    guard(event)
+    const { workspaceId, path } = filesListSchema.parse(raw)
+    return listFolder(openedPath(workspaceId), path)
+  })
+  ipcMain.handle(IPC.agentsInstalled, async (event) => {
+    guard(event)
+    const names = { claude: 'claude', ...PLAIN_CLIS }
+    const found = await Promise.all(
+      Object.entries(names).map(async ([adapter, name]) => ((await findExecutable(name)) ? adapter : null)),
+    )
+    return ['shell', ...found.filter(Boolean)]
+  })
+
+  ipcMain.on(IPC.busPause, (event, raw) => {
+    const input = busPauseSchema.safeParse(raw)
+    if (fromMainWindow(event) && input.success) router.setPaused(input.data.paused)
   })
 
   ipcMain.handle(IPC.workspaceList, (event) => {
@@ -114,7 +203,9 @@ function registerIpc(): void {
     guard(event)
     const workspace = workspaceSchema.parse(raw)
     // The renderer never chooses where a workspace points.
-    await store.save({ ...workspace, path: openedPath(workspace.id), updatedAt: new Date().toISOString() })
+    const saved = { ...workspace, path: openedPath(workspace.id), updatedAt: new Date().toISOString() }
+    graphs.set(saved.id, saved)
+    await store.save(saved)
   })
   ipcMain.handle(IPC.noteRead, (event, raw) => {
     guard(event)
@@ -188,6 +279,9 @@ app.on('window-all-closed', () => app.quit())
 
 void app.whenReady().then(async () => {
   await resolveLoginPath()
+  const home = orqHome()
+  const { address } = await startBus(home, onBusRequest)
+  orchestra = { address, bin: await installShims(home), settings: await writeHookSettings(home) }
   registerIpc()
   createWindow()
 })

@@ -25,7 +25,7 @@ export function TopBar({ project, children }: { project?: string; children?: Rea
           <span className="truncate text-ui text-muted">{project}</span>
         </>
       )}
-      {children && <div className="app-no-drag ml-auto flex items-center gap-2">{children}</div>}
+      {children && <div className="app-no-drag ml-auto flex shrink-0 items-center gap-2">{children}</div>}
     </header>
   )
 }

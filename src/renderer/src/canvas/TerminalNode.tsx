@@ -3,17 +3,22 @@ import { useReactFlow, useViewportStore, type NodeProps } from '@xyflow/react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import { WebglAddon } from '@xterm/addon-webgl'
+import type { Adapter } from '@shared/workspace'
+import { ROLES } from '@shared/roles'
+import { AgentLogo } from '@/components/AgentLogo'
 import { StatusDot, type TerminalStatus } from '@/components/StatusDot'
 import { errorMessage } from '@/lib/errors'
+import { hasModifier } from '@/lib/keys'
 import { prefersReducedMotion } from '@/lib/motion'
 import { TERMINAL_MIN, type TerminalFlowNode } from '@/store/nodes'
+import { useRuntime } from '@/store/runtime'
 import { useWorkspace } from '@/store/workspace'
 import { NodeFrame } from './NodeFrame'
 import { snapViewport, terminalMode } from './viewport'
-import { xtermTheme } from './xtermTheme'
 
 const SUMMARY_LINES = 8
-const FONT = '"JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace'
+/** The system's own terminal fonts and xterm's default colors, so CLIs draw as they expect. */
+const FONT = '"Cascadia Mono", Consolas, Menlo, monospace'
 
 /** Last non-empty lines of the buffer, for the zoomed-out summary. */
 function tailLines(term: Terminal, count: number): string[] {
@@ -26,20 +31,15 @@ function tailLines(term: Terminal, count: number): string[] {
   return lines
 }
 
-function KindLabel({ adapter }: { adapter: 'shell' | 'claude' }) {
-  return adapter === 'claude' ? (
+const KIND: Record<Adapter, string> = { shell: 'Shell', claude: 'Claude', codex: 'GPT', gemini: 'Gemini', opencode: 'OpenCode' }
+
+function KindLabel({ adapter }: { adapter: Adapter }) {
+  return (
     <>
-      <svg width="11" height="11" viewBox="0 0 12 12" className="text-accent" aria-hidden="true">
-        <path d="M6 0.5 V11.5 M0.5 6 H11.5 M2.1 2.1 L9.9 9.9 M9.9 2.1 L2.1 9.9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-      </svg>
-      Claude
-    </>
-  ) : (
-    <>
-      <span className="font-mono text-accent" aria-hidden="true">
-        &gt;_
+      <span className="text-accent">
+        <AgentLogo adapter={adapter} size={13} />
       </span>
-      Shell
+      {KIND[adapter]}
     </>
   )
 }
@@ -48,7 +48,7 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
   const hostRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
   const fitRef = useRef<FitAddon | null>(null)
-  const [status, setStatus] = useState<TerminalStatus>('starting')
+  const [process, setProcess] = useState<'starting' | 'running' | 'exited'>('starting')
   const [label, setLabel] = useState('')
   const [generation, setGeneration] = useState(0)
   const [ready, setReady] = useState(false)
@@ -56,12 +56,14 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
 
   const workspaceId = useWorkspace((s) => s.meta?.id ?? '')
   const removeNode = useWorkspace((s) => s.removeNode)
+  const agent = useRuntime((s) => s.agents[id])
+  const focusRequest = useRuntime((s) => (s.focus?.nodeId === id ? s.focus.n : 0))
   const zoom = useViewportStore((s) => s.transform[2])
   const mode = terminalMode(zoom)
   const { setCenter, getViewport, setViewport } = useReactFlow()
 
-  // The launch is fixed for the life of the node; read it once per generation.
-  const launchRef = useRef({ launch: data.launch, name: data.name })
+  // Fixed for the life of the node; read when the process starts.
+  const launchRef = useRef({ launch: data.launch, name: data.name, role: data.role })
 
   // One PTY per generation: restarting bumps the generation and starts over.
   useEffect(() => {
@@ -71,29 +73,34 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
     const ptyId = crypto.randomUUID()
     const term = new Terminal({
       fontFamily: FONT,
-      fontSize: 13,
-      lineHeight: 1.2,
+      fontSize: 14,
       cursorBlink: true,
       macOptionIsMeta: true,
       scrollback: 5000,
-      theme: xtermTheme(),
     })
     const fit = new FitAddon()
     term.loadAddon(fit)
+    // App shortcuts must not reach the program in the terminal.
+    term.attachCustomKeyEventHandler((event) => !(hasModifier(event) && event.key.toLowerCase() === 'j'))
 
     const offData = window.orq.pty.onData((event) => {
       if (event.id === ptyId) term.write(event.data)
     })
     const offExit = window.orq.pty.onExit((event) => {
-      if (event.id === ptyId) setStatus('exited')
+      if (event.id === ptyId) setProcess('exited')
     })
     term.onData((input) => window.orq.pty.write({ id: ptyId, data: input }))
     term.onResize(({ cols, rows }) => window.orq.pty.resize({ id: ptyId, cols, rows }))
 
-    const resize = new ResizeObserver(() => fit.fit())
+    // Refit once the size settles: refitting on every pixel makes ConPTY redraw garbage.
+    let settle: ReturnType<typeof setTimeout> | undefined
+    const resize = new ResizeObserver(() => {
+      clearTimeout(settle)
+      settle = setTimeout(() => fit.fit(), 80)
+    })
 
-    // Measure cells only after the mono font is in, or the grid comes out wrong.
-    void document.fonts.load(`13px ${FONT}`).then(async () => {
+    // Measure cells only after the font is in, or the grid comes out wrong.
+    void document.fonts.load(`14px ${FONT}`).then(async () => {
       if (disposed) return
       term.open(host)
       fit.fit()
@@ -102,20 +109,23 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
       fitRef.current = fit
       setReady(true)
       try {
-        const { launch, name } = launchRef.current
-        const created = await window.orq.pty.create({ id: ptyId, cols: term.cols, rows: term.rows, workspaceId, name, launch })
+        const { launch, name, role } = launchRef.current
+        const size = { cols: term.cols, rows: term.rows }
+        const created = await window.orq.pty.create({ id: ptyId, ...size, workspaceId, nodeId: id, name, role, launch })
         if (disposed) return
+        if (created.windowsBuild) term.options.windowsPty = { backend: 'conpty', buildNumber: created.windowsBuild }
         setLabel(created.label)
-        setStatus('running')
+        setProcess('running')
       } catch (error) {
         if (disposed) return
         term.write(`\r\n${errorMessage(error, 'Não foi possível abrir o terminal.')}\r\n`)
-        setStatus('exited')
+        setProcess('exited')
       }
     })
 
     return () => {
       disposed = true
+      clearTimeout(settle)
       resize.disconnect()
       offData()
       offExit()
@@ -125,7 +135,7 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
       setReady(false)
       term.dispose()
     }
-  }, [generation, workspaceId])
+  }, [generation, workspaceId, id])
 
   // WebGL contexts are scarce: only a visible terminal holds one.
   useEffect(() => {
@@ -173,13 +183,26 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
     termRef.current?.focus()
   }, [setCenter, setViewport, getViewport, positionAbsoluteX, positionAbsoluteY, width, height])
 
+  useEffect(() => {
+    if (focusRequest) void focusTerminal()
+    // Only a new request moves the canvas, not a node that merely moved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest])
+
   const restart = () => {
-    setStatus('starting')
+    setProcess('starting')
     setGeneration((g) => g + 1)
   }
 
   const interactive = mode === 'interactive'
   const isClaude = data.launch.adapter === 'claude'
+  // The hooks know what Claude is doing; a shell is just running or not.
+  const status: TerminalStatus =
+    process === 'exited' ? 'exited' : isClaude && agent ? agent.state : process
+  // The role also shows as text: color is never the only signal.
+  const meta = [data.role ? ROLES[data.role].name : '', label, agent?.queued ? `${agent.queued} na fila` : '']
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <NodeFrame
@@ -190,22 +213,26 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
       kind={<KindLabel adapter={data.launch.adapter} />}
       name={data.name}
       status={<StatusDot status={status} />}
-      meta={label}
+      meta={meta}
+      className={`role-${data.role ?? 'none'}`}
       closeLabel="Encerrar terminal"
       confirmClose={status === 'exited' ? null : `Encerrar ${data.name}? O processo será finalizado.`}
       onClose={() => removeNode(id)}
       onResizeEnd={() => fitRef.current?.fit()}
     >
-      <div
-        ref={hostRef}
-        className={`terminal-host nodrag absolute inset-0 px-2.5 py-2 ${interactive ? 'nowheel nopan' : 'pointer-events-none'} ${
-          // Opacity, not visibility: a hidden element cannot take focus.
-          mode === 'summary' ? 'opacity-0' : ''
-        }`}
-      />
+      <div className="absolute inset-0 bg-black">
+        {/* xterm measures this element, so the spacing lives in the insets, never as padding. */}
+        <div
+          ref={hostRef}
+          className={`terminal-host nodrag absolute inset-x-2.5 inset-y-2 overflow-hidden ${interactive ? 'nowheel nopan' : 'pointer-events-none'} ${
+            // Opacity, not visibility: a hidden element cannot take focus.
+            mode === 'summary' ? 'opacity-0' : ''
+          }`}
+        />
+      </div>
 
       {mode === 'summary' && (
-        <div data-testid="terminal-summary" className="absolute inset-0 flex flex-col justify-end gap-1 p-4 font-mono text-[13px] leading-snug text-muted">
+        <div data-testid="terminal-summary" className="absolute inset-0 flex flex-col justify-end gap-1 bg-black p-4 font-mono text-[13px] leading-snug text-muted">
           {summary.length ? summary.map((line, i) => <div key={i} className="truncate">{line}</div>) : <div className="text-faint">Sem saída ainda.</div>}
         </div>
       )}

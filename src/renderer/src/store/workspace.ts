@@ -1,14 +1,18 @@
 import { create } from 'zustand'
-import type { NodeChangeset, Viewport, XYPosition } from '@xyflow/react'
-import type { Workspace } from '@shared/workspace'
+import type { Connection, EdgeChangeset, NodeChangeset, Viewport, XYPosition } from '@xyflow/react'
+import type { RoleId } from '@shared/roles'
+import type { Adapter, Workspace } from '@shared/workspace'
 import {
   NOTE_SIZE,
   TERMINAL_SIZE,
   DRAG_HANDLE,
+  defaultName,
   freeSpot,
   nextName,
+  toFlowEdge,
   toFlowNode,
   toWorkspace,
+  type CanvasEdge,
   type CanvasNode,
 } from './nodes'
 
@@ -17,6 +21,7 @@ type Meta = Pick<Workspace, 'id' | 'path' | 'name'>
 interface WorkspaceState {
   meta: Meta | null
   nodes: CanvasNode[]
+  edges: CanvasEdge[]
   viewport: Viewport
   /** Last save failure, shown until the next save works. */
   saveError: string | null
@@ -24,7 +29,10 @@ interface WorkspaceState {
   close(): void
   applyNodeChanges(changes: NodeChangeset<CanvasNode>): void
   setViewport(viewport: Viewport): void
-  addTerminal(adapter: 'shell' | 'claude', center: XYPosition): string
+  applyEdgeChanges(changes: EdgeChangeset<CanvasEdge>): void
+  connect(connection: Connection): void
+  removeEdge(id: string): void
+  addTerminal(adapter: Adapter, center: XYPosition, name?: string, role?: RoleId): string
   addNote(center: XYPosition): string
   removeNode(id: string): void
 }
@@ -41,6 +49,7 @@ function withNew(nodes: CanvasNode[], node: CanvasNode): CanvasNode[] {
 export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   meta: null,
   nodes: [],
+  edges: [],
   viewport: { x: 0, y: 0, zoom: 1 },
   saveError: null,
 
@@ -48,27 +57,28 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
     set({
       meta: { id: workspace.id, path: workspace.path, name: workspace.name },
       nodes: workspace.nodes.map(toFlowNode),
+      edges: workspace.edges.map(toFlowEdge),
       viewport: workspace.viewport,
       saveError: null,
     }),
 
-  close: () => set({ meta: null, nodes: [], viewport: { x: 0, y: 0, zoom: 1 } }),
+  close: () => set({ meta: null, nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } }),
 
   applyNodeChanges: (changes) => set({ nodes: changes.applyTo(get().nodes) }),
 
   setViewport: (viewport) => set({ viewport }),
 
-  addTerminal: (adapter, center) => {
+  addTerminal: (adapter, center, chosen, role) => {
     const { nodes } = get()
     const id = newId()
-    const name = nextName(adapter === 'claude' ? 'Claude' : 'Terminal', nodes)
+    const name = chosen ?? defaultName(adapter, nodes, role)
     const node: CanvasNode = {
       id,
       type: 'terminal',
       position: freeSpot(nodes, TERMINAL_SIZE, center),
       ...TERMINAL_SIZE,
       dragHandle: DRAG_HANDLE,
-      data: { name, launch: adapter === 'claude' ? { adapter, sessionId: crypto.randomUUID() } : { adapter } },
+      data: { name, role, launch: adapter === 'claude' ? { adapter, sessionId: crypto.randomUUID() } : { adapter } },
     }
     set({ nodes: withNew(nodes, node) })
     return id
@@ -89,7 +99,30 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
     return id
   },
 
-  removeNode: (id) => set({ nodes: get().nodes.filter((n) => n.id !== id) }),
+  applyEdgeChanges: (changes) => set({ edges: changes.applyTo(get().edges) }),
+
+  // One line per pair: it carries messages both ways.
+  connect: ({ source, target }) => {
+    const { edges } = get()
+    const linked = edges.some(
+      (e) => (e.source === source && e.target === target) || (e.source === target && e.target === source),
+    )
+    if (source === target || linked) return
+    set({ edges: [...edges, toFlowEdge({ id: newId(), source, target })] })
+    flushSave()
+  },
+
+  removeEdge: (id) => {
+    set({ edges: get().edges.filter((e) => e.id !== id) })
+    flushSave()
+  },
+
+  // The main process learns of a removal at once: a line or node gone means no more access.
+  removeNode: (id) => {
+    const { nodes, edges } = get()
+    set({ nodes: nodes.filter((n) => n.id !== id), edges: edges.filter((e) => e.source !== id && e.target !== id) })
+    flushSave()
+  },
 }))
 
 const SAVE_DELAY_MS = 400
@@ -100,10 +133,10 @@ function scheduleSave(): void {
   if (timer) clearTimeout(timer)
   timer = setTimeout(() => {
     timer = null
-    const { meta, nodes, viewport } = useWorkspace.getState()
+    const { meta, nodes, edges, viewport } = useWorkspace.getState()
     if (!meta) return
     window.orq.workspace
-      .save(toWorkspace(meta, nodes, viewport))
+      .save(toWorkspace(meta, nodes, edges, viewport))
       .then(() => useWorkspace.setState({ saveError: null }))
       .catch(() => useWorkspace.setState({ saveError: 'Não foi possível salvar o projeto. Suas mudanças seguem abertas aqui.' }))
   }, SAVE_DELAY_MS)
@@ -114,14 +147,14 @@ export function flushSave(): void {
   if (!timer) return
   clearTimeout(timer)
   timer = null
-  const { meta, nodes, viewport } = useWorkspace.getState()
-  if (meta) void window.orq.workspace.save(toWorkspace(meta, nodes, viewport))
+  const { meta, nodes, edges, viewport } = useWorkspace.getState()
+  if (meta) void window.orq.workspace.save(toWorkspace(meta, nodes, edges, viewport))
 }
 
 /** A layout fingerprint without selection or other UI-only state. */
 function layoutKey(state: WorkspaceState): string {
   if (!state.meta) return ''
-  return JSON.stringify(toWorkspace(state.meta, state.nodes, state.viewport), (key, value) =>
+  return JSON.stringify(toWorkspace(state.meta, state.nodes, state.edges, state.viewport), (key, value) =>
     key === 'updatedAt' ? undefined : value,
   )
 }

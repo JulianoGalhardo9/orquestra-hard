@@ -31,7 +31,7 @@ describe('WorkspaceStore', () => {
   it('saves outside the project folder', async () => {
     const ws = await store.openFolder(project)
     const saved = await readFile(join(root, 'home', 'workspaces', ws.id, 'workspace.json'), 'utf8')
-    expect(JSON.parse(saved).version).toBe(1)
+    expect(JSON.parse(saved).version).toBe(2)
   })
 
   it('keeps notes of live nodes and deletes the others', async () => {

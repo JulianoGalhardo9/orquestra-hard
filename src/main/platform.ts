@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { access, constants } from 'node:fs/promises'
-import { userInfo } from 'node:os'
+import { release, userInfo } from 'node:os'
 import { delimiter, join } from 'node:path'
 
 /** Everything that differs between macOS and Windows lives here. */
@@ -75,4 +75,36 @@ export async function findExecutable(name: string, env: NodeJS.ProcessEnv = proc
     }
   }
   return null
+}
+
+/** Where the bus listens: a named pipe on Windows, a Unix socket elsewhere. */
+export function busAddress(home: string, unique: string): string {
+  if (isWindows) return `\\\\.\\pipe\\orquestra-${unique}`
+  const path = join(home, 'run', `${unique}.sock`)
+  // Unix socket paths are limited to about 100 bytes.
+  return path.length < 100 ? path : `/tmp/orq-${unique}.sock`
+}
+
+/**
+ * The `orq` launchers put on each terminal's PATH. Both run the CLI with the app's own
+ * Node, so agents need nothing installed. `sh` also serves Git Bash on Windows.
+ */
+export function orqShims(): { name: string; content: string }[] {
+  const sh = { name: 'orq', content: '#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "$ORQ_NODE" "$ORQ_CLI" "$@"\n' }
+  const cmd = {
+    name: 'orq.cmd',
+    content: '@echo off\r\nsetlocal\r\nset ELECTRON_RUN_AS_NODE=1\r\n"%ORQ_NODE%" "%ORQ_CLI%" %*\r\n',
+  }
+  return isWindows ? [sh, cmd] : [sh]
+}
+
+/** npm installs CLIs as `.cmd` files on Windows, which only `cmd.exe` can start. */
+export function runnable(file: string): { file: string; args: string[] } {
+  if (isWindows && /\.(cmd|bat)$/i.test(file)) return { file: 'cmd.exe', args: ['/d', '/c', file] }
+  return { file, args: [] }
+}
+
+/** The Windows build, which xterm needs to agree with ConPTY about wrapped lines. */
+export function windowsBuild(): number | undefined {
+  return isWindows ? Number(release().split('.')[2]) : undefined
 }

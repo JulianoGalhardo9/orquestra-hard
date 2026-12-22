@@ -7,6 +7,12 @@ const shared = { '@shared': resolve(__dirname, 'src/shared') }
 export default defineConfig({
   main: {
     resolve: { alias: shared },
+    // `orq` is its own entry: agents run it outside the app.
+    build: {
+      rolldownOptions: {
+        input: { index: resolve(__dirname, 'src/main/index.ts'), orq: resolve(__dirname, 'src/cli/orq.ts') },
+      },
+    },
   },
   preload: {
     resolve: { alias: shared },

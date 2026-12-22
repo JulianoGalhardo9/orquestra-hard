@@ -4,9 +4,11 @@ import { ReactFlowProvider } from '@xyflow/react'
 import type { Workspace } from '@shared/workspace'
 import { Canvas } from './canvas/Canvas'
 import { CanvasActions } from './canvas/CanvasActions'
+import { FileSidebar } from './components/FileSidebar'
 import { TopBar } from './components/TopBar'
 import { Welcome } from './components/Welcome'
 import { errorMessage } from './lib/errors'
+import { connectRuntime } from './store/runtime'
 import { flushSave, useWorkspace } from './store/workspace'
 
 export function App() {
@@ -25,6 +27,8 @@ export function App() {
       .catch((e) => setBootError(errorMessage(e, 'Não foi possível abrir a pasta pedida.')))
       .finally(() => setBooting(false))
   }, [load])
+
+  useEffect(() => connectRuntime(), [])
 
   useEffect(() => {
     window.addEventListener('beforeunload', flushSave)
@@ -55,20 +59,23 @@ export function App() {
               {saveError}
             </p>
           )}
-          <main className="relative min-h-0 flex-1">
-            {meta ? (
-              <Canvas key={meta.id} />
-            ) : booting ? null : (
-              <>
-                {bootError && (
-                  <p role="alert" className="absolute inset-x-0 top-4 text-center text-ui">
-                    {bootError}
-                  </p>
-                )}
-                <Welcome onOpen={(workspace: Workspace) => load(workspace)} />
-              </>
-            )}
-          </main>
+          <div className="flex min-h-0 flex-1">
+            {meta && <FileSidebar key={meta.id} workspaceId={meta.id} project={meta.name} />}
+            <main className="relative min-w-0 flex-1">
+              {meta ? (
+                <Canvas key={meta.id} />
+              ) : booting ? null : (
+                <>
+                  {bootError && (
+                    <p role="alert" className="absolute inset-x-0 top-4 text-center text-ui">
+                      {bootError}
+                    </p>
+                  )}
+                  <Welcome onOpen={(workspace: Workspace) => load(workspace)} />
+                </>
+              )}
+            </main>
+          </div>
         </div>
       </ReactFlowProvider>
     </MotionConfig>

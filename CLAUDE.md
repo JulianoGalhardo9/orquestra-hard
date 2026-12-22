@@ -63,7 +63,7 @@ src/
 - **Workspace**: um projeto (pasta) com um canvas.
 - **Node**: `terminal`, `note` ou `group`. Tem id, posição e tamanho.
 - **Agent**: terminal com adaptador, papel, modelo e `sessionId`.
-- **Role**: nome, cor e instruções (Líder, Dev, Revisor, Testes).
+- **Role**: nome, cor e instruções (Líder, Arquiteto, Dev, Frontend, Backend, Designer, Revisor, Testes, Segurança, DevOps, Dados, Documentação). Escolhido ao criar o terminal.
 - **Edge**: conexão entre dois nós. É também a permissão: sem linha, sem acesso.
 - **Message**: id, de, para, corpo, `replyTo`, saltos, status.
 
@@ -104,7 +104,7 @@ Persistência em `~/.orquestra/workspaces/<id>/`: `workspace.json` (com campo `v
 
 Fonte da verdade: `~/Geral/portfolio` (somente leitura). Consulte `tailwind.config.ts`, `src/styles/globals.css`, `src/lib/motion.ts` e `src/components/animations/FlowBackdrop.tsx`. Copie o necessário para cá; não importe de lá.
 
-**Ideia central:** o canvas é o `FlowBackdrop` do portfólio que ganhou vida. Fundo grafite pontilhado, cartões sóbrios, linhas ortogonais e um pulso que percorre a linha quando uma mensagem passa.
+**Ideia central:** o canvas é o `FlowBackdrop` do portfólio que ganhou vida. Fundo grafite pontilhado, cartões sóbrios, conexões que pendem como cordas e um pulso que percorre a linha quando uma mensagem passa.
 
 ### Cores
 
@@ -121,7 +121,7 @@ Variáveis CSS em canais RGB, usadas como `rgb(var(--fg) / 0.1)`.
 
 - Bordas: `fg / 0.1` (`line`) e `fg / 0.2` (`line-strong`). Fundo do canvas no escuro: `#0B0D10`, o mesmo do hero.
 - **Laranja `#FF5A1F` (`signal`) significa só "precisa de você".** Não use em botão, link ou decoração, exceto a faísca da marca.
-- O app é neutro. A cor entra pelo papel do agente, via `--accent` no nó: Líder usa `--fg`, Dev `#3D7BFF`, Revisor `#FF5C8A`, Testes `#2BB673` (cores dos projetos do portfólio).
+- O app é neutro. A cor entra pelo papel do agente, via `--accent` no nó: Líder usa `--fg`, Dev `#3D7BFF`, Revisor `#FF5C8A`, Testes `#2BB673` (cores dos projetos do portfólio). Os demais papéis têm cor própria em `globals.css`, nunca o laranja.
 - Cor nunca é o único sinal: estado e papel sempre têm texto ou ícone.
 
 ### Tipografia
@@ -135,7 +135,7 @@ Variáveis CSS em canais RGB, usadas como `rgb(var(--fg) / 0.1)`.
 ### Componentes
 
 - **Nó**: `surface`, borda `line`, raio 12px. Cabeçalho de 36px com papel, nome, estado e modelo. Selecionado: borda `fg`. Sem sombra pesada.
-- **Conexão**: 2px, ortogonal, cantos arredondados, `fg / 0.3`. Com mensagem em trânsito: tracejado animado na cor do remetente e um pulso de 6px com brilho.
+- **Conexão**: 2px, corda que cai e balança até assentar (parada com `prefers-reduced-motion`), bolinha nas duas pontas, `fg / 0.6`. Com mensagem em trânsito: tracejado animado na cor do remetente e um pulso de 6px com brilho.
 - **Pontilhado**: passo 24px, raio 1px, `fg / 0.08`.
 - **Estado**: `needs-you` usa o `StatusDot` laranja pulsante; `working`, ponto na cor do papel; `idle`, ponto `faint`; `exited`, anel vazio.
 - **Botões**: pílula. Primário `fg` sobre `bg`; secundário com borda `line-strong`. Altura de 32px.
@@ -162,6 +162,7 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - **PATH**: no macOS, um `.app` aberto pelo Finder não herda o PATH do shell. Resolva pelo shell de login ao iniciar. No Windows não é preciso.
 - **Teclado e scroll**: com o terminal em foco, teclas e scroll são dele. Atalhos do app usam `⌘` no macOS e `Ctrl` no Windows (`src/renderer/src/lib/keys.ts`).
 - **Processos órfãos**: ao fechar, encerre a árvore inteira de cada PTY: grupo de processos no macOS, `taskkill /T` no Windows.
+- **Fechar o PTY uma vez só**: no Windows, um segundo `kill()` no mesmo ConPTY corrompe a memória e derruba o app. Passe sempre pelo `PtyManager`.
 - **Foco**: elemento com `visibility: hidden` não recebe foco. Para esconder o terminal sem perder o teclado, use opacidade.
 - **Ambiente herdado**: aberto de dentro de um Claude Code, o app herda `CLAUDE_CODE_*`. O PTY remove essas variáveis (`isInheritedClaudeSessionVar`); sem isso o Claude interno não salva a conversa.
 - **Testes do app**: use `ORQ_HOME` temporário e `--workspace=<pasta>` (veja `e2e/helpers.ts`). Nunca rode testes contra o `~/.orquestra` real.

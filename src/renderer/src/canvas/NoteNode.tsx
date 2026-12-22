@@ -39,6 +39,16 @@ export function NoteNode({ id, data, selected }: NodeProps<NoteFlowNode>) {
     }
   }, [workspaceId, id])
 
+  // An agent wrote this note: show it, unless the user is in the middle of typing.
+  useEffect(
+    () =>
+      window.orq.note.onChanged(({ noteId }) => {
+        if (noteId !== id || pending.current) return
+        void window.orq.note.read(workspaceId, id).then(setBody)
+      }),
+    [workspaceId, id],
+  )
+
   const write = useCallback(
     (text: string) => {
       window.orq.note

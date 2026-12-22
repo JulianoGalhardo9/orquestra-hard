@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile, rm, stat } from 'node:fs/promises'
+import { appendFile, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import {
@@ -84,6 +84,7 @@ export class WorkspaceStore {
       path,
       name: basename(path) || path,
       nodes: [],
+      edges: [],
       viewport: { x: 0, y: 0, zoom: 1 },
       updatedAt: new Date().toISOString(),
     }
@@ -105,6 +106,14 @@ export class WorkspaceStore {
       await Promise.all(
         notes.filter((f) => f.endsWith('.md') && !keep.has(f)).map((f) => rm(join(this.dir(valid.id), 'notes', f))),
       )
+    })
+  }
+
+  /** Appends one event to the message history of a workspace. */
+  logMessage(id: string, entry: object): Promise<void> {
+    return this.enqueue(id, async () => {
+      await mkdir(this.dir(id), { recursive: true })
+      await appendFile(join(this.dir(id), 'messages.jsonl'), `${JSON.stringify(entry)}\n`, { mode: 0o600 })
     })
   }
 
