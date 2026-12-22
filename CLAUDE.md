@@ -1,6 +1,6 @@
 # Orquestra Hard
 
-App desktop para macOS que orquestra agentes de IA de código num canvas infinito. Cada agente é um terminal real; uma linha entre dois terminais permite que eles conversem. Inspirado no Maestri, com nome, marca, textos e código próprios. "Orquestra Hard" é nome provisório e segue a família do portfólio (BPM Hard).
+App desktop para macOS e Windows que orquestra agentes de IA de código num canvas infinito. Cada agente é um terminal real; uma linha entre dois terminais permite que eles conversem. Inspirado no Maestri, com nome, marca, textos e código próprios. "Orquestra Hard" é nome provisório e segue a família do portfólio (BPM Hard).
 
 **Pronto quando:** abro um projeto, ligo um agente Líder a um Dev e a um Revisor, dou uma tarefa ao Líder e acompanho os três trabalhando, sabendo a cada momento quem precisa de mim.
 
@@ -31,17 +31,17 @@ Use npm. Confira a documentação da versão instalada antes de usar as APIs de 
 
 ## Comandos
 
-Ainda não existem: crie na fase 0 com estes nomes.
-
 - `npm run dev`: app em desenvolvimento
-- `npm run check`: typecheck, lint e testes
-- `npm run build`: gera o `.app`
+- `npm run check`: typecheck, lint e testes unitários (vitest)
+- `npm run test:e2e`: build e testes do app rodando (Playwright no Electron)
+- `npm run build`: gera o app do sistema atual (`.app` no macOS, instalador NSIS no Windows)
 
 ## Arquitetura
 
 ```
 src/
   main/          processo principal: única parte que toca SO, PTY, git e disco
+    platform.ts  tudo que muda entre macOS e Windows (shell, encerrar processos)
     pty/         criar, redimensionar e encerrar terminais
     bus/         socket local, roteamento e fila de mensagens
     agents/      um adaptador por CLI (claude, shell; depois codex, gemini)
@@ -92,7 +92,7 @@ Persistência em `~/.orquestra/workspaces/<id>/`: `workspace.json` (com campo `v
 ## Segurança
 
 - `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`. Valide todo IPC com zod no main.
-- Bus em socket Unix com permissão `0600`. Nunca abra porta de rede.
+- Bus em socket Unix com permissão `0600` no macOS e named pipe restrito ao usuário no Windows. Nunca abra porta de rede.
 - Nunca inicie agente em `bypassPermissions` por padrão. O app não responde a pedidos de permissão pelo usuário.
 - Mensagem de outro agente chega identificada com o remetente e não vale como aprovação do usuário.
 - Contra loops: limite de saltos por conversa (padrão 8) e botão "Pausar tudo" sempre visível, que segura as entregas.
@@ -158,16 +158,20 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - **xterm com zoom**: a escala CSS do canvas desalinha mouse e seleção e borra o texto. Interação só em zoom 100%; clicar num terminal leva o canvas a ele em 100%. Em zoom baixo, mostre um resumo do nó no lugar do terminal.
 - **WebGL**: o Chromium limita contextos simultâneos. Ative o addon só nos terminais visíveis e trate a perda de contexto.
 - **node-pty** é módulo nativo: recompile para a versão do Electron e deixe fora do asar.
-- **PATH**: um `.app` aberto pelo Finder não herda o PATH do shell. Resolva pelo shell de login ao iniciar.
-- **Teclado e scroll**: com o terminal em foco, teclas e scroll são dele. Atalhos do app usam `⌘`.
-- **Processos órfãos**: ao fechar, encerre todo o grupo de processos de cada PTY.
+- **PATH**: no macOS, um `.app` aberto pelo Finder não herda o PATH do shell. Resolva pelo shell de login ao iniciar. No Windows não é preciso.
+- **Teclado e scroll**: com o terminal em foco, teclas e scroll são dele. Atalhos do app usam `⌘` no macOS e `Ctrl` no Windows (`src/renderer/src/lib/keys.ts`).
+- **Processos órfãos**: ao fechar, encerre a árvore inteira de cada PTY: grupo de processos no macOS, `taskkill /T` no Windows.
+- **Foco**: elemento com `visibility: hidden` não recebe foco. Para esconder o terminal sem perder o teclado, use opacidade.
+- **Electron**: desde a 45 ele baixa o binário só no primeiro `require`. O `postinstall` força esse download.
+- **Diferenças de sistema**: ficam em `src/main/platform.ts`. Código para Windows sem teste numa máquina Windows é marcado como não testado.
 
 ## Roadmap
 
-- [ ] **Fase 0, prova técnica**: Electron abre, tokens aplicados e um terminal com `claude` utilizável dentro do canvas com pan e zoom. Se o zoom não ficar bom, reavalie antes de seguir.
+- [x] **Fase 0, prova técnica**: Electron abre, tokens aplicados e um terminal com `claude` utilizável dentro do canvas com pan e zoom. Se o zoom não ficar bom, reavalie antes de seguir.
 - [ ] **Fase 1, canvas**: vários terminais, notas em markdown, mover, redimensionar, salvar e reabrir com as sessões retomadas.
-- [ ] **Fase 2, orquestra**: `orq`, bus, conexões, papéis, estados por hooks, pulso na linha, "Pausar tudo" e `⌘J` para ir ao próximo agente que precisa de mim. **Aqui fecha o MVP.**
-- [ ] **Fase 3, isolamento**: um worktree por agente, ver diff, trazer mudanças ou descartar.
-- [ ] **Fase 4, expansão**: Líder cria agentes pelo `orq` (com limite), adaptadores Codex e Gemini, resumo do que aconteceu enquanto estive fora.
+- [ ] **Fase 2, orquestra**: `orq`, bus, conexões, papéis, estados por hooks, pulso na linha, "Pausar tudo" e `⌘J` (`Ctrl+J` no Windows) para ir ao próximo agente que precisa de mim. **Aqui fecha o MVP.**
+- [ ] **Fase 3, Windows**: instalador NSIS, bus em named pipe, barra de janela e teste completo numa máquina Windows. O código já nasce pronto para os dois sistemas; esta fase valida e empacota.
+- [ ] **Fase 4, isolamento**: um worktree por agente, ver diff, trazer mudanças ou descartar.
+- [ ] **Fase 5, expansão**: Líder cria agentes pelo `orq` (com limite), adaptadores Codex e Gemini, resumo do que aconteceu enquanto estive fora.
 
-Fora do escopo por enquanto: Windows e Linux, app móvel, contas, nuvem, navegador embutido, simuladores.
+Fora do escopo por enquanto: Linux, app móvel, contas, nuvem, navegador embutido, simuladores.

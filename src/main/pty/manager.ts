@@ -1,0 +1,86 @@
+import { homedir } from 'node:os'
+import { basename } from 'node:path'
+import * as pty from 'node-pty'
+import type { PtyCreate, PtyCreated } from '@shared/ipc'
+import { defaultShell, defaultShellArgs, forceKillTree, hangUpTree } from '../platform'
+import { OutputBatcher } from './batcher'
+
+interface Session {
+  proc: pty.IPty
+  batcher: OutputBatcher
+  exited: Promise<void>
+}
+
+export interface PtyEvents {
+  data(id: string, data: string): void
+  exit(id: string, exitCode: number): void
+}
+
+/** Grace period between asking a terminal to close and killing it. */
+const KILL_GRACE_MS = 1500
+
+function terminalEnv(): Record<string, string> {
+  const env: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined && !key.startsWith('ELECTRON_')) env[key] = value
+  }
+  env.TERM = 'xterm-256color'
+  env.COLORTERM = 'truecolor'
+  env.TERM_PROGRAM = 'OrquestraHard'
+  // Finder launches have no locale, which breaks unicode in most CLIs.
+  env.LANG ??= 'en_US.UTF-8'
+  return env
+}
+
+/** Owns every PTY process. The renderer only ever refers to them by id. */
+export class PtyManager {
+  private sessions = new Map<string, Session>()
+
+  constructor(private readonly events: PtyEvents) {}
+
+  create({ id, cols, rows }: PtyCreate): PtyCreated {
+    if (this.sessions.has(id)) throw new Error(`Terminal ${id} já existe.`)
+    const shell = defaultShell()
+    const proc = pty.spawn(shell, defaultShellArgs(), {
+      name: 'xterm-256color',
+      cols,
+      rows,
+      cwd: homedir(),
+      env: terminalEnv(),
+    })
+    const batcher = new OutputBatcher((data) => this.events.data(id, data))
+    proc.onData((data) => batcher.push(data))
+    const exited = new Promise<void>((resolve) => {
+      proc.onExit(({ exitCode }) => {
+        batcher.drain()
+        this.sessions.delete(id)
+        this.events.exit(id, exitCode)
+        resolve()
+      })
+    })
+    this.sessions.set(id, { proc, batcher, exited })
+    return { pid: proc.pid, shell: basename(shell).replace(/\.exe$/i, '') }
+  }
+
+  write(id: string, data: string): void {
+    this.sessions.get(id)?.proc.write(data)
+  }
+
+  resize(id: string, cols: number, rows: number): void {
+    this.sessions.get(id)?.proc.resize(cols, rows)
+  }
+
+  /** Asks the whole process tree to close, then force-kills whatever is left after the grace period. */
+  async kill(id: string): Promise<void> {
+    const session = this.sessions.get(id)
+    if (!session) return
+    const { proc } = session
+    hangUpTree(proc.pid, () => proc.kill())
+    const timeout = new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), KILL_GRACE_MS))
+    if ((await Promise.race([session.exited, timeout])) === 'timeout') forceKillTree(proc.pid)
+  }
+
+  async killAll(): Promise<void> {
+    await Promise.all([...this.sessions.keys()].map((id) => this.kill(id)))
+  }
+}

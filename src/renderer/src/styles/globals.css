@@ -1,0 +1,122 @@
+@import '@fontsource-variable/sora/wght.css';
+@import '@fontsource-variable/jetbrains-mono/wght.css';
+@import '@xterm/xterm/css/xterm.css';
+@import '@xyflow/react/dist/base.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root,
+  .theme-dark {
+    --bg: 18 20 23;
+    --fg: 242 241 236;
+    --muted: 164 169 176;
+    --faint: 125 130 138;
+    --surface: 28 31 36;
+    --accent: 242 241 236;
+    --canvas: 11 13 16;
+    color-scheme: dark;
+  }
+
+  .theme-light {
+    --bg: 242 241 236;
+    --fg: 18 20 23;
+    --muted: 82 88 96;
+    --faint: 104 110 118;
+    --surface: 255 255 255;
+    --accent: 18 20 23;
+    --canvas: 242 241 236;
+    color-scheme: light;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html {
+    background: rgb(var(--canvas));
+    color: rgb(var(--fg));
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    @apply overflow-hidden bg-canvas font-sans text-ui text-fg;
+    user-select: none;
+  }
+
+  ::selection {
+    background: rgb(var(--fg));
+    color: rgb(var(--bg));
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--fg));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+@layer components {
+  .eyebrow {
+    @apply text-eyebrow font-bold uppercase text-muted;
+  }
+
+  .btn {
+    @apply inline-flex h-8 items-center gap-2 rounded-full px-4 text-ui font-semibold transition-colors duration-200 ease-expo-out;
+  }
+  .btn-primary {
+    @apply btn bg-fg text-bg hover:bg-fg/85;
+  }
+  .btn-secondary {
+    @apply btn border border-line-strong text-fg hover:border-fg;
+  }
+
+  .app-drag {
+    -webkit-app-region: drag;
+  }
+  .app-no-drag {
+    -webkit-app-region: no-drag;
+  }
+}
+
+/* The terminal gets the node's surface; xterm paints its own background. */
+.terminal-host .xterm {
+  height: 100%;
+}
+.terminal-host .xterm-viewport {
+  background-color: transparent !important;
+}
+
+/* React Flow ships its own node chrome; ours lives in the node component. */
+.react-flow__node {
+  border-radius: 12px;
+}
+.react-flow__node:focus-visible {
+  outline: 2px solid rgb(var(--fg));
+  outline-offset: 2px;
+}
+
+@keyframes needs-you-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(255 90 31 / 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgb(255 90 31 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
