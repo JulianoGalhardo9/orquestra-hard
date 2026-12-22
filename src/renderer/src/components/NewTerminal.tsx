@@ -3,6 +3,7 @@ import { motion } from 'framer-motion'
 import { ROLE_IDS, ROLES, type RoleId } from '@shared/roles'
 import type { Adapter } from '@shared/workspace'
 import { transition } from '@/lib/motion'
+import { useWorkspace } from '@/store/workspace'
 import { defaultName, nameTaken, type CanvasNode } from '@/store/nodes'
 import { AgentLogo } from './AgentLogo'
 
@@ -16,7 +17,7 @@ const OPTIONS: { adapter: Adapter; title: string; detail: string }[] = [
 
 interface Props {
   nodes: CanvasNode[]
-  onCreate(adapter: Adapter, name: string, role?: RoleId): void
+  onCreate(adapter: Adapter, name: string, role?: RoleId, isolated?: boolean): void
   onClose(): void
 }
 
@@ -25,6 +26,9 @@ export function NewTerminal({ nodes, onCreate, onClose }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   const [installed, setInstalled] = useState<Adapter[] | null>(null)
   const [adapter, setAdapter] = useState<Adapter>('claude')
+  const workspaceId = useWorkspace((s) => s.meta?.id ?? '')
+  const [canIsolate, setCanIsolate] = useState(false)
+  const [isolated, setIsolated] = useState(false)
   const [typed, setTyped] = useState('')
   const [chosenRole, setRole] = useState<RoleId | ''>('')
 
@@ -36,6 +40,10 @@ export function NewTerminal({ nodes, onCreate, onClose }: Props) {
       setAdapter((current) => (found.includes(current) ? current : 'shell'))
     })
   }, [])
+
+  useEffect(() => {
+    void window.orq.worktree.supported(workspaceId).then(setCanIsolate, () => setCanIsolate(false))
+  }, [workspaceId])
 
   // Only Claude receives the role instructions.
   const takesRole = adapter === 'claude'
@@ -56,7 +64,7 @@ export function NewTerminal({ nodes, onCreate, onClose }: Props) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (ready) onCreate(adapter, name, role)
+    if (ready) onCreate(adapter, name, role, isolated || undefined)
   }
 
   return (
@@ -149,6 +157,24 @@ export function NewTerminal({ nodes, onCreate, onClose }: Props) {
               <p className="mt-2 text-meta text-faint">Opcional. Clique de novo para tirar.</p>
             </fieldset>
           )}
+
+          <label className="pick-check mt-5">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 shrink-0"
+              checked={isolated}
+              disabled={!canIsolate}
+              onChange={(e) => setIsolated(e.target.checked)}
+            />
+            <span>
+              <span className="block text-ui font-semibold">Trabalhar numa cópia separada</span>
+              <span className="block text-meta text-muted">
+                {canIsolate
+                  ? 'Parte do último commit. Você revisa as mudanças antes de trazer para o projeto.'
+                  : 'Precisa de um projeto git com pelo menos um commit.'}
+              </span>
+            </span>
+          </label>
 
           <div className="mt-auto flex justify-end gap-2 pt-6">
             <button type="button" className="btn-secondary" onClick={onClose}>

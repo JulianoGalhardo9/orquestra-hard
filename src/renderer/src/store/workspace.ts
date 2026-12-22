@@ -32,7 +32,7 @@ interface WorkspaceState {
   applyEdgeChanges(changes: EdgeChangeset<CanvasEdge>): void
   connect(connection: Connection): void
   removeEdge(id: string): void
-  addTerminal(adapter: Adapter, center: XYPosition, name?: string, role?: RoleId): string
+  addTerminal(adapter: Adapter, center: XYPosition, name?: string, role?: RoleId, isolated?: boolean): string
   addNote(center: XYPosition): string
   removeNode(id: string): void
 }
@@ -68,7 +68,7 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
 
   setViewport: (viewport) => set({ viewport }),
 
-  addTerminal: (adapter, center, chosen, role) => {
+  addTerminal: (adapter, center, chosen, role, isolated) => {
     const { nodes } = get()
     const id = newId()
     const name = chosen ?? defaultName(adapter, nodes, role)
@@ -78,7 +78,7 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
       position: freeSpot(nodes, TERMINAL_SIZE, center),
       ...TERMINAL_SIZE,
       dragHandle: DRAG_HANDLE,
-      data: { name, role, launch: adapter === 'claude' ? { adapter, sessionId: crypto.randomUUID() } : { adapter } },
+      data: { name, role, isolated, launch: adapter === 'claude' ? { adapter, sessionId: crypto.randomUUID() } : { adapter } },
     }
     set({ nodes: withNew(nodes, node) })
     return id

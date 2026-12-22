@@ -35,6 +35,13 @@ const api: OrqApi = {
   files: {
     list: (workspaceId, path) => ipcRenderer.invoke(IPC.filesList, { workspaceId, path }),
   },
+  worktree: {
+    supported: (id) => ipcRenderer.invoke(IPC.worktreeSupported, { id }),
+    changes: (workspaceId, nodeId) => ipcRenderer.invoke(IPC.worktreeChanges, { workspaceId, nodeId }),
+    bring: (input) => ipcRenderer.invoke(IPC.worktreeBring, input),
+    discard: (input) => ipcRenderer.invoke(IPC.worktreeDiscard, input),
+    remove: (input) => ipcRenderer.invoke(IPC.worktreeRemove, input),
+  },
   agents: {
     installed: () => ipcRenderer.invoke(IPC.agentsInstalled),
   },

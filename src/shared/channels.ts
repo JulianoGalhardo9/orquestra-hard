@@ -22,4 +22,9 @@ export const IPC = {
   noteChanged: 'note:changed',
   agentsInstalled: 'agents:installed',
   filesList: 'files:list',
+  worktreeSupported: 'worktree:supported',
+  worktreeChanges: 'worktree:changes',
+  worktreeBring: 'worktree:bring',
+  worktreeDiscard: 'worktree:discard',
+  worktreeRemove: 'worktree:remove',
 } as const

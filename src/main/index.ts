@@ -11,6 +11,8 @@ import {
   ptyResizeSchema,
   ptyWriteSchema,
   workspaceOpenSchema,
+  worktreeActionSchema,
+  worktreeSchema,
 } from '@shared/ipc'
 import { workspaceSchema, type Workspace } from '@shared/workspace'
 import { claudeLaunch } from './agents/claude'
@@ -21,6 +23,7 @@ import { Router } from './bus/router'
 import { startBus, type BusHandler } from './bus/server'
 import { installShims } from './bus/shims'
 import { resolveLoginPath } from './env'
+import { Worktrees } from './git/worktree'
 import { findExecutable, isMac } from './platform'
 import { PtyManager, type OrqEnv } from './pty/manager'
 import { listFolder } from './store/files'
@@ -29,6 +32,10 @@ import { orqHome, WorkspaceStore } from './store/workspaces'
 let mainWindow: BrowserWindow | null = null
 
 const store = new WorkspaceStore()
+const worktrees = new Worktrees(orqHome())
+
+/** The last process of each terminal node, to close it before deleting its folder. */
+const nodePtys = new Map<string, string>()
 
 /** Workspaces opened in this run. The renderer refers to them by id; paths stay here. */
 const opened = new Map<string, string>()
@@ -103,13 +110,14 @@ function registerIpc(): void {
   ipcMain.handle(IPC.ptyCreate, async (event, raw) => {
     guard(event)
     const input = ptyCreateSchema.parse(raw)
-    const cwd = openedPath(input.workspaceId)
+    const project = openedPath(input.workspaceId)
+    const cwd = input.isolated ? await worktrees.ensure(project, input.workspaceId, input.nodeId) : project
     const isClaude = input.launch.adapter === 'claude'
     const command =
       input.launch.adapter === 'claude'
         ? await claudeLaunch(input.launch.sessionId, input.name, {
             settings: orchestra.settings,
-            prompt: agentPrompt(input.name, input.role),
+            prompt: agentPrompt(input.name, input.role, input.isolated),
           })
         : input.launch.adapter === 'shell'
           ? shellLaunch()
@@ -130,6 +138,7 @@ function registerIpc(): void {
         ORQ_CLI: join(__dirname, 'orq.js'),
       },
     }
+    nodePtys.set(input.nodeId, input.id)
     try {
       return ptys.create(input.id, input, cwd, command, env)
     } catch (error) {
@@ -164,6 +173,36 @@ function registerIpc(): void {
       Object.entries(names).map(async ([adapter, name]) => ((await findExecutable(name)) ? adapter : null)),
     )
     return ['shell', ...found.filter(Boolean)]
+  })
+
+  ipcMain.handle(IPC.worktreeSupported, (event, raw) => {
+    guard(event)
+    return worktrees.supported(openedPath(workspaceOpenSchema.parse(raw).id))
+  })
+  ipcMain.handle(IPC.worktreeChanges, (event, raw) => {
+    guard(event)
+    const { workspaceId, nodeId } = worktreeSchema.parse(raw)
+    openedPath(workspaceId)
+    return worktrees.changes(workspaceId, nodeId)
+  })
+  ipcMain.handle(IPC.worktreeBring, (event, raw) => {
+    guard(event)
+    const { workspaceId, nodeId, tree } = worktreeActionSchema.parse(raw)
+    return worktrees.bring(openedPath(workspaceId), workspaceId, nodeId, tree)
+  })
+  ipcMain.handle(IPC.worktreeDiscard, (event, raw) => {
+    guard(event)
+    const { workspaceId, nodeId, tree } = worktreeActionSchema.parse(raw)
+    openedPath(workspaceId)
+    return worktrees.discard(workspaceId, nodeId, tree)
+  })
+  ipcMain.handle(IPC.worktreeRemove, async (event, raw) => {
+    guard(event)
+    const { workspaceId, nodeId, tree } = worktreeActionSchema.parse(raw)
+    const project = openedPath(workspaceId)
+    await ptys.kill(nodePtys.get(nodeId) ?? '')
+    await worktrees.remove(project, workspaceId, nodeId, tree)
+    nodePtys.delete(nodeId)
   })
 
   ipcMain.on(IPC.busPause, (event, raw) => {

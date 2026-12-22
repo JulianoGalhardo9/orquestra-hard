@@ -6,6 +6,7 @@ import { WebglAddon } from '@xterm/addon-webgl'
 import type { Adapter } from '@shared/workspace'
 import { ROLES } from '@shared/roles'
 import { AgentLogo } from '@/components/AgentLogo'
+import { ChangesDialog } from '@/components/ChangesDialog'
 import { StatusDot, type TerminalStatus } from '@/components/StatusDot'
 import { errorMessage } from '@/lib/errors'
 import { hasModifier } from '@/lib/keys'
@@ -52,6 +53,7 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
   const [label, setLabel] = useState('')
   const [generation, setGeneration] = useState(0)
   const [ready, setReady] = useState(false)
+  const [changes, setChanges] = useState<'review' | 'close' | null>(null)
   const [summary, setSummary] = useState<string[]>([])
 
   const workspaceId = useWorkspace((s) => s.meta?.id ?? '')
@@ -63,7 +65,7 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
   const { setCenter, getViewport, setViewport } = useReactFlow()
 
   // Fixed for the life of the node; read when the process starts.
-  const launchRef = useRef({ launch: data.launch, name: data.name, role: data.role })
+  const launchRef = useRef({ launch: data.launch, name: data.name, role: data.role, isolated: data.isolated })
 
   // One PTY per generation: restarting bumps the generation and starts over.
   useEffect(() => {
@@ -109,9 +111,9 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
       fitRef.current = fit
       setReady(true)
       try {
-        const { launch, name, role } = launchRef.current
+        const { launch, name, role, isolated } = launchRef.current
         const size = { cols: term.cols, rows: term.rows }
-        const created = await window.orq.pty.create({ id: ptyId, ...size, workspaceId, nodeId: id, name, role, launch })
+        const created = await window.orq.pty.create({ id: ptyId, ...size, workspaceId, nodeId: id, name, role, launch, isolated })
         if (disposed) return
         if (created.windowsBuild) term.options.windowsPty = { backend: 'conpty', buildNumber: created.windowsBuild }
         setLabel(created.label)
@@ -215,11 +217,33 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
       status={<StatusDot status={status} />}
       meta={meta}
       className={`role-${data.role ?? 'none'}`}
+      actions={
+        data.isolated && (
+          <button
+            type="button"
+            className="nodrag shrink-0 rounded-full border border-line-strong px-2.5 py-0.5 text-meta font-semibold transition-colors duration-200 hover:border-fg"
+            onClick={() => setChanges('review')}
+          >
+            Mudanças
+          </button>
+        )
+      }
+      onCloseRequest={data.isolated ? () => setChanges('close') : undefined}
       closeLabel="Encerrar terminal"
       confirmClose={status === 'exited' ? null : `Encerrar ${data.name}? O processo será finalizado.`}
       onClose={() => removeNode(id)}
       onResizeEnd={() => fitRef.current?.fit()}
     >
+      {changes && (
+        <ChangesDialog
+          workspaceId={workspaceId}
+          nodeId={id}
+          name={data.name}
+          closing={changes === 'close'}
+          onClose={() => setChanges(null)}
+          onRemoved={() => removeNode(id)}
+        />
+      )}
       <div className="absolute inset-0 bg-black">
         {/* xterm measures this element, so the spacing lives in the insets, never as padding. */}
         <div

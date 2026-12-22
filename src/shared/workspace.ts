@@ -26,6 +26,8 @@ export const terminalNodeSchema = z.object({
   size,
   launch: launchSchema,
   role: z.enum(ROLE_IDS).optional(),
+  /** Works in its own git worktree instead of the project folder. */
+  isolated: z.boolean().optional(),
 })
 
 export const noteNodeSchema = z.object({

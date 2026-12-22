@@ -23,11 +23,15 @@ interface NodeFrameProps {
   name: string
   status?: ReactNode
   meta?: ReactNode
+  /** Extra buttons in the header. */
+  actions?: ReactNode
   closeLabel: string
   /** Extra classes on the card, e.g. the role color. */
   className?: string
   /** When set, closing asks first with this text. */
   confirmClose: string | null
+  /** Takes over the close button, e.g. to show what would be lost. */
+  onCloseRequest?(): void
   onClose(): void
   /** Called after a resize ends, e.g. to refit a terminal. */
   onResizeEnd?(): void
@@ -43,7 +47,8 @@ export function NodeFrame(props: NodeFrameProps) {
   )
 
   const requestClose = () => {
-    if (props.confirmClose) setConfirming(true)
+    if (props.onCloseRequest) props.onCloseRequest()
+    else if (props.confirmClose) setConfirming(true)
     else props.onClose()
   }
 
@@ -75,6 +80,7 @@ export function NodeFrame(props: NodeFrameProps) {
           <span className="truncate text-ui font-semibold">{props.name}</span>
           {props.status}
           <span className="ml-auto truncate font-mono text-meta text-faint">{props.meta}</span>
+          {props.actions}
           <button
             type="button"
             className="nodrag grid size-6 shrink-0 place-items-center rounded-full text-muted transition-colors duration-200 hover:bg-fg/10 hover:text-fg"

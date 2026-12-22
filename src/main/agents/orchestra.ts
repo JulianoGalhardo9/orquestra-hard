@@ -59,10 +59,13 @@ export function stateFromHook(event: string, payload: unknown): AgentState | nul
 }
 
 /** Appended to the agent's system prompt: its role, its name and how to reach the others. */
-export function agentPrompt(name: string, role?: RoleId): string {
+export function agentPrompt(name: string, role?: RoleId, isolated?: boolean): string {
   return [
     `Você é o agente "${name}" no Orquestra Hard, um canvas onde agentes trabalham juntos.`,
     role ? ROLES[role].instructions : '',
+    isolated
+      ? 'Você trabalha numa cópia própria do projeto (git worktree). Fique nesta pasta: é o usuário quem revisa e traz suas mudanças para o projeto.'
+      : '',
     'Para falar com os agentes e notas conectados a você, use o comando `orq`:',
     '- `orq peers`: lista quem está conectado',
     '- `orq send <nome> "<mensagem>"`: envia sem esperar',

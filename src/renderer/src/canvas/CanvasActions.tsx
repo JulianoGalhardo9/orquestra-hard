@@ -44,9 +44,9 @@ export function CanvasActions() {
         <NewTerminal
           nodes={nodes}
           onClose={() => setChoosing(false)}
-          onCreate={(adapter, name, role) => {
+          onCreate={(adapter, name, role, isolated) => {
             setChoosing(false)
-            requestFocus(addTerminal(adapter, viewCenter(), name, role))
+            requestFocus(addTerminal(adapter, viewCenter(), name, role, isolated))
           }}
         />
       )}

@@ -5,8 +5,10 @@ Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada f
 ## Onde estamos (2026-12-22)
 
 - **Fase 0 e Fase 1**: concluídas.
-- **Fase 2, orquestra**: implementada, **ainda não fechada**. Falta ver dois ou três Claudes conversando no app.
-- **Próximo passo**: o roteiro "Fechar a Fase 2" abaixo.
+- **Fase 2, orquestra**: concluída. Dois Claudes reais trocaram três `ask`/`reply` no Windows (visto no `messages.jsonl`).
+- **Fase 3, Windows**: concluída. App em pasta, ícone, e nenhum processo sobra ao fechar.
+- **Fase 4, isolamento**: concluída no Windows com terminal comum; falta ver um Claude trabalhando na cópia.
+- **Próximo passo**: Fase 5 (apresentar o plano antes).
 
 ## O que já funciona
 
@@ -19,27 +21,26 @@ Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada f
 - Barra de arquivos do projeto à esquerda, recolhível; só navega, não abre arquivos.
 - "Novo terminal" abre uma janela com logos (Claude, GPT/Codex, Gemini, OpenCode, terminal padrão) e campo de nome, sem nomes repetidos. Codex, Gemini e OpenCode não foram testados (não instalados).
 
+- "Trabalhar numa cópia separada" ao criar um terminal: botão "Mudanças" mostra o diff, traz para o projeto sem commit ou descarta. Encerrar com algo pendente lista os arquivos e pede confirmação.
+
 ## Verificado e não verificado
 
 | Item | macOS | Windows |
 |---|---|---|
 | `npm run check` | não rodado na Fase 2 | passa |
-| `npm run test:e2e` (10 testes) | não rodado na Fase 2 | passa |
+| `npm run test:e2e` (12 testes) | não rodado na Fase 2 | passa |
 | `orq` pelo PowerShell (nota e perda de acesso) | não testado | passa no teste do app |
-| Entrega de mensagem a um Claude real | não testado | não testado |
-| `ask`, `reply`, limite de saltos, pausa | só testes unitários | só testes unitários |
+| Entrega de mensagem a um Claude real | não testado | visto em uso real |
+| Worktree: trazer, conflito, descartar, remover | não testado | passa com git real |
+| Processos encerrados ao fechar o app | não testado | passa (terminal comum) |
+| `ask` e `reply` | só testes unitários | vistos em uso real |
+| Limite de saltos, pausa, hook `Interrupt` | só testes unitários | só testes unitários |
 | `npm run build` | não rodado | gera a pasta `release/win-unpacked`, sem instalador |
 | Testes do app no app empacotado | não rodado | passa |
 
-## Fechar a Fase 2
+## Teste com o Claude real
 
-1. `npm run dev`, abrir um projeto e criar um Claude. Aceitar a pergunta de confiança, se concordar.
-2. O estado deve ir de "Iniciando" para "Ocioso". Se ficar em "Iniciando", os hooks não rodaram.
-3. Criar três Claudes escolhendo os papéis Líder, Dev e Revisor e ligar o Líder aos outros.
-4. Dar uma tarefa ao Líder. Conferir "Trabalhando", "Precisa de você", entrega só com o destino ocioso e a resposta.
-5. Apertar Esc durante uma resposta: deve voltar a "Ocioso" (o hook `Interrupt` não foi confirmado na versão 2.1.355).
-
-Teste automático com o Claude real (gasta tokens, pede uma pasta já confiada):
+Automático (gasta tokens, pede uma pasta já confiada):
 `ORQ_E2E_CLAUDE=1 ORQ_E2E_PROJECT=<pasta> npx playwright test claude`
 
 ## Começar numa máquina nova

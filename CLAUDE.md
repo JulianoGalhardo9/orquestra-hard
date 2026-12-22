@@ -48,7 +48,7 @@ src/
     pty/         criar, redimensionar e encerrar terminais
     bus/         socket local, roteamento e fila de mensagens
     agents/      um adaptador por CLI (claude, shell; depois codex, gemini)
-    git/         worktrees
+    git/         worktrees: cópia por agente em `~/.orquestra/worktrees/`, sem branch
     store/       leitura e escrita do workspace
   preload/       ponte tipada e mínima (contextBridge)
   renderer/      React: canvas, nós, painéis
@@ -175,9 +175,9 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 
 - [x] **Fase 0, prova técnica**: Electron abre, tokens aplicados e um terminal com `claude` utilizável dentro do canvas com pan e zoom. Se o zoom não ficar bom, reavalie antes de seguir.
 - [x] **Fase 1, canvas**: vários terminais, notas em markdown, mover, redimensionar, salvar e reabrir com as sessões retomadas.
-- [ ] **Fase 2, orquestra**: `orq`, bus, conexões, papéis, estados por hooks, pulso na linha, "Pausar tudo" e `⌘J` (`Ctrl+J` no Windows) para ir ao próximo agente que precisa de mim. **Aqui fecha o MVP.**
-- [ ] **Fase 3, Windows**: app local em pasta (sem instalador), ícone, bus em named pipe, barra de janela e teste completo numa máquina Windows. O código já nasce pronto para os dois sistemas; esta fase valida e empacota.
-- [ ] **Fase 4, isolamento**: um worktree por agente, ver diff, trazer mudanças ou descartar.
+- [x] **Fase 2, orquestra**: `orq`, bus, conexões, papéis, estados por hooks, pulso na linha, "Pausar tudo" e `⌘J` (`Ctrl+J` no Windows) para ir ao próximo agente que precisa de mim. **Aqui fecha o MVP.**
+- [x] **Fase 3, Windows**: app local em pasta (sem instalador), ícone, bus em named pipe, barra de janela e teste completo numa máquina Windows. O código já nasce pronto para os dois sistemas; esta fase valida e empacota.
+- [x] **Fase 4, isolamento**: um worktree por agente (opcional ao criar), ver diff, trazer mudanças ou descartar.
 - [ ] **Fase 5, expansão**: Líder cria agentes pelo `orq` (com limite), adaptadores Codex e Gemini, resumo do que aconteceu enquanto estive fora.
 
 Fora do escopo por enquanto: Linux, app móvel, contas, nuvem, navegador embutido, simuladores.

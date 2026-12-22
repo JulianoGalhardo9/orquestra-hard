@@ -18,6 +18,7 @@ export const ptyCreateSchema = z.object({
   role: z.enum(ROLE_IDS).optional(),
   name: z.string().min(1).max(80),
   launch: launchSchema,
+  isolated: z.boolean().optional(),
 })
 export const ptyWriteSchema = z.object({ id: ptyId, data: z.string().max(1_000_000) })
 export const ptyResizeSchema = z.object({ id: ptyId, cols: cells, rows: cells })
@@ -25,6 +26,9 @@ export const ptyKillSchema = z.object({ id: ptyId })
 
 export const busPauseSchema = z.object({ paused: z.boolean() })
 export const filesListSchema = z.object({ workspaceId, path: z.string().max(4096) })
+export const worktreeSchema = z.object({ workspaceId, nodeId: noteIdSchema })
+/** `tree` is the git tree the user looked at; empty when the copy never existed. */
+export const worktreeActionSchema = worktreeSchema.extend({ tree: z.string().regex(/^([0-9a-f]{40,64})?$/) })
 export const workspaceOpenSchema = z.object({ id: workspaceId })
 export const noteReadSchema = z.object({ workspaceId, noteId: noteIdSchema })
 export const noteWriteSchema = z.object({ workspaceId, noteId: noteIdSchema, body: noteBodySchema })
@@ -53,6 +57,23 @@ export interface FileEntry {
   name: string
   folder: boolean
 }
+
+export interface ChangedFile {
+  path: string
+  status: 'added' | 'modified' | 'deleted'
+  added: number
+  deleted: number
+}
+
+/** What an isolated agent changed and the project does not have yet. */
+export interface WorktreeChanges {
+  tree: string
+  files: ChangedFile[]
+  diff: string
+  /** The diff was too long to show whole. */
+  truncated: boolean
+}
+export type WorktreeAction = z.infer<typeof worktreeActionSchema>
 
 /** The API the preload exposes as `window.orq`. */
 export interface OrqApi {
@@ -83,6 +104,16 @@ export interface OrqApi {
   files: {
     /** Lists one folder; `path` is relative to the project, with `/`. */
     list(workspaceId: string, path: string): Promise<FileEntry[]>
+  }
+  /** Copies of the project where isolated agents work. */
+  worktree: {
+    supported(workspaceId: string): Promise<boolean>
+    changes(workspaceId: string, nodeId: string): Promise<WorktreeChanges>
+    /** Applies the changes to the project's files, without committing. */
+    bring(input: WorktreeAction): Promise<void>
+    discard(input: WorktreeAction): Promise<void>
+    /** Closes the agent and deletes its copy. */
+    remove(input: WorktreeAction): Promise<void>
   }
   agents: {
     /** Which terminal kinds can be started on this computer. */

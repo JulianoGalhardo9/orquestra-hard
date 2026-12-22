@@ -71,3 +71,11 @@ O electron-builder tentava recompilar o módulo e exigia o Visual Studio. Os bin
 ## 2026-12-22: Windows sem instalador
 
 O app roda direto da pasta `release/win-unpacked`, a pedido do usuário. A pasta abre mais rápido que um `.exe` portátil único, que se extrai a cada abertura.
+
+## 2026-12-22: isolamento por worktree sem branch
+
+A cópia é opcional, porque cria registros no repositório do usuário. Fica em `~/.orquestra/worktrees/`, em HEAD solto. `refs/orquestra/<nó>` guarda a última árvore trazida, então só o que é novo aparece como pendente.
+
+## 2026-12-22: trazer mudanças é aplicar um patch, sem commit
+
+`git apply` é tudo ou nada: se um trecho conflita, o projeto não muda. O usuário revisa e commita. Trazer, descartar e encerrar valem só para a árvore que ele viu na janela.

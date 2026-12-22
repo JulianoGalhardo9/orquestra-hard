@@ -298,6 +298,15 @@
   .pick-row:has(input:disabled) {
     @apply cursor-default opacity-45 hover:bg-transparent;
   }
+  .pick-check {
+    @apply flex cursor-pointer items-start gap-3;
+  }
+  .pick-check input {
+    accent-color: rgb(var(--fg));
+  }
+  .pick-check:has(input:disabled) {
+    @apply cursor-default opacity-45;
+  }
   .role-pick {
     @apply flex h-9 min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-line px-3 text-ui transition-colors duration-200 hover:border-line-strong;
   }
@@ -348,4 +357,14 @@
 }
 .react-flow__resize-control.node-grip:hover {
   color: rgb(190 194 200);
+}
+
+/* Diff lines also carry their + or -, so color is never the only signal. */
+.diff-added {
+  color: rgb(150 214 178);
+  background: rgb(43 182 115 / 0.12);
+}
+.diff-deleted {
+  color: rgb(240 160 160);
+  background: rgb(224 82 82 / 0.12);
 }
