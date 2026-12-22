@@ -1,0 +1,173 @@
+# Orquestra Hard
+
+App desktop para macOS que orquestra agentes de IA de código num canvas infinito. Cada agente é um terminal real; uma linha entre dois terminais permite que eles conversem. Inspirado no Maestri, com nome, marca, textos e código próprios. "Orquestra Hard" é nome provisório e segue a família do portfólio (BPM Hard).
+
+**Pronto quando:** abro um projeto, ligo um agente Líder a um Dev e a um Revisor, dou uma tarefa ao Líder e acompanho os três trabalhando, sabendo a cada momento quem precisa de mim.
+
+## Como trabalhar aqui
+
+- Fale comigo em português. Código, nomes e commits em inglês; textos da interface em pt-BR.
+- Trabalhe uma fase do roadmap por vez. Não adiante itens de fases futuras.
+- Antes de uma fase nova, apresente um plano curto e espere meu ok.
+- Uma tarefa termina com `npm run check` passando e o comportamento visto no app rodando. Se algo não foi testado, diga.
+- Pergunte antes de adicionar dependência fora da stack abaixo.
+- Registre decisões de arquitetura em `docs/decisions.md`: data, decisão, motivo (2 a 4 linhas).
+- Atualize o roadmap e os comandos deste arquivo quando mudarem.
+
+## Stack
+
+| Parte | Escolha | Motivo |
+|---|---|---|
+| Shell | Electron + electron-vite | Mesmo React/TS/Vite do portfólio; `node-pty` roda no processo principal |
+| UI | React 19, TypeScript strict, Tailwind 3 | Tokens do portfólio copiados sem conversão |
+| Canvas | `@xyflow/react` | Pan, zoom, nós e conexões prontos |
+| Terminal | `@xterm/xterm` + `node-pty` | Terminal real, qualquer CLI funciona |
+| Estado | zustand | Leve, funciona fora do React |
+| Validação | zod | Tudo que cruza IPC, socket ou disco |
+| Animação | framer-motion | Mesmo do portfólio |
+| Testes | vitest; Playwright para fluxos no Electron | |
+
+Use npm. Confira a documentação da versão instalada antes de usar as APIs de Electron, xterm e React Flow.
+
+## Comandos
+
+Ainda não existem: crie na fase 0 com estes nomes.
+
+- `npm run dev`: app em desenvolvimento
+- `npm run check`: typecheck, lint e testes
+- `npm run build`: gera o `.app`
+
+## Arquitetura
+
+```
+src/
+  main/          processo principal: única parte que toca SO, PTY, git e disco
+    pty/         criar, redimensionar e encerrar terminais
+    bus/         socket local, roteamento e fila de mensagens
+    agents/      um adaptador por CLI (claude, shell; depois codex, gemini)
+    git/         worktrees
+    store/       leitura e escrita do workspace
+  preload/       ponte tipada e mínima (contextBridge)
+  renderer/      React: canvas, nós, painéis
+  shared/        schemas zod e tipos usados pelos dois lados
+  cli/           comando `orq`, usado pelos agentes
+```
+
+- O main é dono do estado dos processos. O renderer só exibe e envia intenções.
+- Lógica específica de uma CLI fica no adaptador dela, nunca no canvas nem no bus.
+- Saída de terminal não passa pelo zustand: vai do PTY direto ao xterm, agrupada em lotes.
+
+### Modelo
+
+- **Workspace**: um projeto (pasta) com um canvas.
+- **Node**: `terminal`, `note` ou `group`. Tem id, posição e tamanho.
+- **Agent**: terminal com adaptador, papel, modelo e `sessionId`.
+- **Role**: nome, cor e instruções (Líder, Dev, Revisor, Testes).
+- **Edge**: conexão entre dois nós. É também a permissão: sem linha, sem acesso.
+- **Message**: id, de, para, corpo, `replyTo`, saltos, status.
+
+Persistência em `~/.orquestra/workspaces/<id>/`: `workspace.json` (com campo `version`), notas em `.md` e `messages.jsonl`. Escrita atômica: arquivo temporário e rename. Não grave nada no repositório do usuário sem ele pedir.
+
+### Como os agentes conversam
+
+1. Cada PTY recebe `ORQ_SOCKET`, `ORQ_NODE_ID` e `ORQ_TOKEN` (único por terminal) e tem `orq` no `PATH`.
+2. O agente usa o comando:
+   - `orq peers`: agentes e notas conectados a mim
+   - `orq send <nome> "<mensagem>"`: envia sem esperar
+   - `orq ask <nome> "<pergunta>"`: envia e espera a resposta, com timeout
+   - `orq reply <id> "<resposta>"`
+   - `orq note read|write <nome>`
+3. O bus valida token e conexão, grava a mensagem e a põe na fila do destino.
+4. A entrega acontece só com o destino ocioso: colar no PTY com bracketed paste e depois Enter. Nunca cole enquanto ele trabalha, mostra um pedido de permissão ou o usuário digita.
+5. O agente aprende o `orq` pelas instruções de início, junto com o papel.
+
+### Adaptador do Claude Code
+
+- Inicie com `claude --session-id <uuid> --settings <arquivo> --append-system-prompt <papel + orq>`; retome com `claude --resume <uuid>`.
+- O arquivo de `--settings` registra hooks que chamam `orq hook <evento>`. Eles informam o estado; não deduza estado lendo o texto do terminal.
+- Estados: `starting`, `working`, `idle`, `needs-you`, `exited`.
+- Consulte a documentação atual de hooks antes de escolher os eventos.
+- Use o `claude` já instalado e logado. Não leia nem guarde credenciais.
+
+## Segurança
+
+- `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`. Valide todo IPC com zod no main.
+- Bus em socket Unix com permissão `0600`. Nunca abra porta de rede.
+- Nunca inicie agente em `bypassPermissions` por padrão. O app não responde a pedidos de permissão pelo usuário.
+- Mensagem de outro agente chega identificada com o remetente e não vale como aprovação do usuário.
+- Contra loops: limite de saltos por conversa (padrão 8) e botão "Pausar tudo" sempre visível, que segura as entregas.
+- Execute git e CLIs com lista de argumentos, nunca montando string de shell.
+- Remover um worktree com mudanças não commitadas exige confirmação que liste os arquivos.
+
+## Visual
+
+Fonte da verdade: `~/Geral/portfolio` (somente leitura). Consulte `tailwind.config.ts`, `src/styles/globals.css`, `src/lib/motion.ts` e `src/components/animations/FlowBackdrop.tsx`. Copie o necessário para cá; não importe de lá.
+
+**Ideia central:** o canvas é o `FlowBackdrop` do portfólio que ganhou vida. Fundo grafite pontilhado, cartões sóbrios, linhas ortogonais e um pulso que percorre a linha quando uma mensagem passa.
+
+### Cores
+
+Variáveis CSS em canais RGB, usadas como `rgb(var(--fg) / 0.1)`.
+
+| Token | Escuro (padrão) | Claro |
+|---|---|---|
+| `--bg` | `18 20 23` | `242 241 236` |
+| `--fg` | `242 241 236` | `18 20 23` |
+| `--muted` | `164 169 176` | `82 88 96` |
+| `--faint` | `125 130 138` | `104 110 118` |
+| `--surface` | `28 31 36` | `255 255 255` |
+| `--accent` | igual a `--fg` | igual a `--fg` |
+
+- Bordas: `fg / 0.1` (`line`) e `fg / 0.2` (`line-strong`). Fundo do canvas no escuro: `#0B0D10`, o mesmo do hero.
+- **Laranja `#FF5A1F` (`signal`) significa só "precisa de você".** Não use em botão, link ou decoração, exceto a faísca da marca.
+- O app é neutro. A cor entra pelo papel do agente, via `--accent` no nó: Líder usa `--fg`, Dev `#3D7BFF`, Revisor `#FF5C8A`, Testes `#2BB673` (cores dos projetos do portfólio).
+- Cor nunca é o único sinal: estado e papel sempre têm texto ou ícone.
+
+### Tipografia
+
+- Interface: Sora Variable (`@fontsource-variable/sora`). Terminal e código: JetBrains Mono Variable.
+- O portfólio usa escala de site; aqui ela é de ferramenta: 13px na interface, 12px em metadados, 15px em títulos de painel, 13px no terminal.
+- Títulos grandes (peso 700, tracking `-0.035em`) só em telas vazias e boas-vindas.
+- Eyebrow (maiúsculas, bold, tracking `0.14em`) só para nomes de seção.
+- Números que mudam: `tabular-nums`.
+
+### Componentes
+
+- **Nó**: `surface`, borda `line`, raio 12px. Cabeçalho de 36px com papel, nome, estado e modelo. Selecionado: borda `fg`. Sem sombra pesada.
+- **Conexão**: 2px, ortogonal, cantos arredondados, `fg / 0.3`. Com mensagem em trânsito: tracejado animado na cor do remetente e um pulso de 6px com brilho.
+- **Pontilhado**: passo 24px, raio 1px, `fg / 0.08`.
+- **Estado**: `needs-you` usa o `StatusDot` laranja pulsante; `working`, ponto na cor do papel; `idle`, ponto `faint`; `exited`, anel vazio.
+- **Botões**: pílula. Primário `fg` sobre `bg`; secundário com borda `line-strong`. Altura de 32px.
+- **Foco**: contorno de 2px em `fg`, visível em tudo que recebe teclado.
+- Evite gradientes, glassmorphism, emojis e roxo genérico de IA.
+
+### Movimento
+
+- Curvas: saída `[0.16, 1, 0.3, 1]`, simétrica `[0.76, 0, 0.24, 1]`. Mola de UI: stiffness 400, damping 32.
+- Interação em 0,2s; entrada de painel ou nó em até 0,4s. As durações longas do portfólio não servem para uma ferramenta.
+- Movimento comunica mudança de estado. Nada se move com o app parado, exceto `needs-you`.
+- Respeite `prefers-reduced-motion`.
+- Não traga do portfólio: cursor customizado, preloader, Lenis, efeito magnético, GSAP.
+
+### Texto da interface
+
+Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente"). O erro diz o que houve e o próximo passo.
+
+## Armadilhas conhecidas
+
+- **xterm com zoom**: a escala CSS do canvas desalinha mouse e seleção e borra o texto. Interação só em zoom 100%; clicar num terminal leva o canvas a ele em 100%. Em zoom baixo, mostre um resumo do nó no lugar do terminal.
+- **WebGL**: o Chromium limita contextos simultâneos. Ative o addon só nos terminais visíveis e trate a perda de contexto.
+- **node-pty** é módulo nativo: recompile para a versão do Electron e deixe fora do asar.
+- **PATH**: um `.app` aberto pelo Finder não herda o PATH do shell. Resolva pelo shell de login ao iniciar.
+- **Teclado e scroll**: com o terminal em foco, teclas e scroll são dele. Atalhos do app usam `⌘`.
+- **Processos órfãos**: ao fechar, encerre todo o grupo de processos de cada PTY.
+
+## Roadmap
+
+- [ ] **Fase 0, prova técnica**: Electron abre, tokens aplicados e um terminal com `claude` utilizável dentro do canvas com pan e zoom. Se o zoom não ficar bom, reavalie antes de seguir.
+- [ ] **Fase 1, canvas**: vários terminais, notas em markdown, mover, redimensionar, salvar e reabrir com as sessões retomadas.
+- [ ] **Fase 2, orquestra**: `orq`, bus, conexões, papéis, estados por hooks, pulso na linha, "Pausar tudo" e `⌘J` para ir ao próximo agente que precisa de mim. **Aqui fecha o MVP.**
+- [ ] **Fase 3, isolamento**: um worktree por agente, ver diff, trazer mudanças ou descartar.
+- [ ] **Fase 4, expansão**: Líder cria agentes pelo `orq` (com limite), adaptadores Codex e Gemini, resumo do que aconteceu enquanto estive fora.
+
+Fora do escopo por enquanto: Windows e Linux, app móvel, contas, nuvem, navegador embutido, simuladores.
