@@ -19,6 +19,17 @@ const api: OrqApi = {
     onData: (listener) => subscribe<PtyData>(IPC.ptyData, listener),
     onExit: (listener) => subscribe<PtyExit>(IPC.ptyExit, listener),
   },
+  workspace: {
+    list: () => ipcRenderer.invoke(IPC.workspaceList),
+    pick: () => ipcRenderer.invoke(IPC.workspacePick),
+    open: (id) => ipcRenderer.invoke(IPC.workspaceOpen, { id }),
+    save: (workspace) => ipcRenderer.invoke(IPC.workspaceSave, workspace),
+    initial: () => ipcRenderer.invoke(IPC.workspaceInitial),
+  },
+  note: {
+    read: (workspaceId, noteId) => ipcRenderer.invoke(IPC.noteRead, { workspaceId, noteId }),
+    write: (workspaceId, noteId, body) => ipcRenderer.invoke(IPC.noteWrite, { workspaceId, noteId, body }),
+  },
 }
 
 contextBridge.exposeInMainWorld('orq', api)

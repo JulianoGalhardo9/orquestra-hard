@@ -12,6 +12,7 @@ App desktop para macOS e Windows que orquestra agentes de IA de código num canv
 - Uma tarefa termina com `npm run check` passando e o comportamento visto no app rodando. Se algo não foi testado, diga.
 - Pergunte antes de adicionar dependência fora da stack abaixo.
 - Registre decisões de arquitetura em `docs/decisions.md`: data, decisão, motivo (2 a 4 linhas).
+- Ao fim de cada fase, atualize `docs/progress.md`: o que funciona, o que foi verificado em cada sistema e o próximo passo.
 - Atualize o roadmap e os comandos deste arquivo quando mudarem.
 
 ## Stack
@@ -162,13 +163,15 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - **Teclado e scroll**: com o terminal em foco, teclas e scroll são dele. Atalhos do app usam `⌘` no macOS e `Ctrl` no Windows (`src/renderer/src/lib/keys.ts`).
 - **Processos órfãos**: ao fechar, encerre a árvore inteira de cada PTY: grupo de processos no macOS, `taskkill /T` no Windows.
 - **Foco**: elemento com `visibility: hidden` não recebe foco. Para esconder o terminal sem perder o teclado, use opacidade.
+- **Ambiente herdado**: aberto de dentro de um Claude Code, o app herda `CLAUDE_CODE_*`. O PTY remove essas variáveis (`isInheritedClaudeSessionVar`); sem isso o Claude interno não salva a conversa.
+- **Testes do app**: use `ORQ_HOME` temporário e `--workspace=<pasta>` (veja `e2e/helpers.ts`). Nunca rode testes contra o `~/.orquestra` real.
 - **Electron**: desde a 45 ele baixa o binário só no primeiro `require`. O `postinstall` força esse download.
 - **Diferenças de sistema**: ficam em `src/main/platform.ts`. Código para Windows sem teste numa máquina Windows é marcado como não testado.
 
 ## Roadmap
 
 - [x] **Fase 0, prova técnica**: Electron abre, tokens aplicados e um terminal com `claude` utilizável dentro do canvas com pan e zoom. Se o zoom não ficar bom, reavalie antes de seguir.
-- [ ] **Fase 1, canvas**: vários terminais, notas em markdown, mover, redimensionar, salvar e reabrir com as sessões retomadas.
+- [x] **Fase 1, canvas**: vários terminais, notas em markdown, mover, redimensionar, salvar e reabrir com as sessões retomadas.
 - [ ] **Fase 2, orquestra**: `orq`, bus, conexões, papéis, estados por hooks, pulso na linha, "Pausar tudo" e `⌘J` (`Ctrl+J` no Windows) para ir ao próximo agente que precisa de mim. **Aqui fecha o MVP.**
 - [ ] **Fase 3, Windows**: instalador NSIS, bus em named pipe, barra de janela e teste completo numa máquina Windows. O código já nasce pronto para os dois sistemas; esta fase valida e empacota.
 - [ ] **Fase 4, isolamento**: um worktree por agente, ver diff, trazer mudanças ou descartar.

@@ -9,4 +9,11 @@ export const IPC = {
   ptyKill: 'pty:kill',
   ptyData: 'pty:data',
   ptyExit: 'pty:exit',
+  workspaceList: 'workspace:list',
+  workspacePick: 'workspace:pick',
+  workspaceOpen: 'workspace:open',
+  workspaceSave: 'workspace:save',
+  workspaceInitial: 'workspace:initial',
+  noteRead: 'note:read',
+  noteWrite: 'note:write',
 } as const

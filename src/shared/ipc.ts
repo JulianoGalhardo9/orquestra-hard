@@ -1,14 +1,27 @@
 import { z } from 'zod'
+import { launchSchema, noteBodySchema, noteIdSchema, type Launch, type Workspace, type WorkspaceSummary } from './workspace'
 
 export { IPC } from './channels'
 
 const ptyId = z.uuid()
 const cells = z.number().int().min(1).max(1000)
+const workspaceId = noteIdSchema
 
-export const ptyCreateSchema = z.object({ id: ptyId, cols: cells, rows: cells })
+export const ptyCreateSchema = z.object({
+  id: ptyId,
+  cols: cells,
+  rows: cells,
+  workspaceId,
+  name: z.string().min(1).max(80),
+  launch: launchSchema,
+})
 export const ptyWriteSchema = z.object({ id: ptyId, data: z.string().max(1_000_000) })
 export const ptyResizeSchema = z.object({ id: ptyId, cols: cells, rows: cells })
 export const ptyKillSchema = z.object({ id: ptyId })
+
+export const workspaceOpenSchema = z.object({ id: workspaceId })
+export const noteReadSchema = z.object({ workspaceId, noteId: noteIdSchema })
+export const noteWriteSchema = z.object({ workspaceId, noteId: noteIdSchema, body: noteBodySchema })
 
 export type PtyCreate = z.infer<typeof ptyCreateSchema>
 export type PtyWrite = z.infer<typeof ptyWriteSchema>
@@ -16,7 +29,8 @@ export type PtyResize = z.infer<typeof ptyResizeSchema>
 
 export interface PtyCreated {
   pid: number
-  shell: string
+  /** What runs in it, for the node header ("zsh", "claude"). */
+  label: string
 }
 export interface PtyData {
   id: string
@@ -38,4 +52,19 @@ export interface OrqApi {
     onData(listener: (event: PtyData) => void): () => void
     onExit(listener: (event: PtyExit) => void): () => void
   }
+  workspace: {
+    list(): Promise<WorkspaceSummary[]>
+    /** Asks for a folder with the system dialog; null when cancelled. */
+    pick(): Promise<Workspace | null>
+    open(id: string): Promise<Workspace>
+    save(workspace: Workspace): Promise<void>
+    /** A folder passed on the command line, opened at launch. */
+    initial(): Promise<Workspace | null>
+  }
+  note: {
+    read(workspaceId: string, noteId: string): Promise<string>
+    write(workspaceId: string, noteId: string, body: string): Promise<void>
+  }
 }
+
+export type { Launch }

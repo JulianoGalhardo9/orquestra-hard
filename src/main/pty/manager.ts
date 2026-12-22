@@ -1,8 +1,8 @@
-import { homedir } from 'node:os'
-import { basename } from 'node:path'
 import * as pty from 'node-pty'
-import type { PtyCreate, PtyCreated } from '@shared/ipc'
-import { defaultShell, defaultShellArgs, forceKillTree, hangUpTree } from '../platform'
+import type { PtyCreated } from '@shared/ipc'
+import { isInheritedClaudeSessionVar } from '../agents/claude'
+import type { LaunchCommand } from '../agents/types'
+import { forceKillTree, hangUpTree } from '../platform'
 import { OutputBatcher } from './batcher'
 
 interface Session {
@@ -22,7 +22,8 @@ const KILL_GRACE_MS = 1500
 function terminalEnv(): Record<string, string> {
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && !key.startsWith('ELECTRON_')) env[key] = value
+    if (value === undefined || key.startsWith('ELECTRON_') || isInheritedClaudeSessionVar(key)) continue
+    env[key] = value
   }
   env.TERM = 'xterm-256color'
   env.COLORTERM = 'truecolor'
@@ -38,14 +39,13 @@ export class PtyManager {
 
   constructor(private readonly events: PtyEvents) {}
 
-  create({ id, cols, rows }: PtyCreate): PtyCreated {
+  create(id: string, size: { cols: number; rows: number }, cwd: string, command: LaunchCommand): PtyCreated {
     if (this.sessions.has(id)) throw new Error(`Terminal ${id} já existe.`)
-    const shell = defaultShell()
-    const proc = pty.spawn(shell, defaultShellArgs(), {
+    const proc = pty.spawn(command.file, command.args, {
       name: 'xterm-256color',
-      cols,
-      rows,
-      cwd: homedir(),
+      cols: size.cols,
+      rows: size.rows,
+      cwd,
       env: terminalEnv(),
     })
     const batcher = new OutputBatcher((data) => this.events.data(id, data))
@@ -59,7 +59,7 @@ export class PtyManager {
       })
     })
     this.sessions.set(id, { proc, batcher, exited })
-    return { pid: proc.pid, shell: basename(shell).replace(/\.exe$/i, '') }
+    return { pid: proc.pid, label: command.label }
   }
 
   write(id: string, data: string): void {

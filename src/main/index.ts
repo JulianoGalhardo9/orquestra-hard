@@ -1,11 +1,30 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
-import { IPC, ptyCreateSchema, ptyKillSchema, ptyResizeSchema, ptyWriteSchema } from '@shared/ipc'
+import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import {
+  IPC,
+  noteReadSchema,
+  noteWriteSchema,
+  ptyCreateSchema,
+  ptyKillSchema,
+  ptyResizeSchema,
+  ptyWriteSchema,
+  workspaceOpenSchema,
+} from '@shared/ipc'
+import { workspaceSchema, type Launch, type Workspace } from '@shared/workspace'
+import { claudeLaunch } from './agents/claude'
+import { shellLaunch } from './agents/shell'
+import type { LaunchCommand } from './agents/types'
 import { resolveLoginPath } from './env'
 import { isMac } from './platform'
 import { PtyManager } from './pty/manager'
+import { WorkspaceStore } from './store/workspaces'
 
 let mainWindow: BrowserWindow | null = null
+
+const store = new WorkspaceStore()
+
+/** Workspaces opened in this run. The renderer refers to them by id; paths stay here. */
+const opened = new Map<string, string>()
 
 const ptys = new PtyManager({
   data: (id, data) => mainWindow?.webContents.send(IPC.ptyData, { id, data }),
@@ -17,10 +36,38 @@ function fromMainWindow(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   return mainWindow !== null && event.sender === mainWindow.webContents
 }
 
+function guard(event: IpcMainInvokeEvent): void {
+  if (!fromMainWindow(event)) throw new Error('Origem não autorizada.')
+}
+
+function remember(workspace: Workspace): Workspace {
+  opened.set(workspace.id, workspace.path)
+  return workspace
+}
+
+function openedPath(workspaceId: string): string {
+  const path = opened.get(workspaceId)
+  if (!path) throw new Error('Workspace não está aberto.')
+  return path
+}
+
+function resolveLaunch(launch: Launch, name: string): Promise<LaunchCommand> | LaunchCommand {
+  return launch.adapter === 'claude' ? claudeLaunch(launch.sessionId, name) : shellLaunch()
+}
+
+/** `--workspace=<folder>` opens that folder at launch. */
+function initialFolder(): string | null {
+  const arg = process.argv.find((a) => a.startsWith('--workspace='))
+  return arg ? arg.slice('--workspace='.length) : null
+}
+
 function registerIpc(): void {
-  ipcMain.handle(IPC.ptyCreate, (event, raw) => {
-    if (!fromMainWindow(event)) throw new Error('Origem não autorizada.')
-    return ptys.create(ptyCreateSchema.parse(raw))
+  ipcMain.handle(IPC.ptyCreate, async (event, raw) => {
+    guard(event)
+    const input = ptyCreateSchema.parse(raw)
+    const cwd = openedPath(input.workspaceId)
+    const command = await resolveLaunch(input.launch, input.name)
+    return ptys.create(input.id, input, cwd, command)
   })
   ipcMain.on(IPC.ptyWrite, (event, raw) => {
     const input = ptyWriteSchema.safeParse(raw)
@@ -33,6 +80,53 @@ function registerIpc(): void {
   ipcMain.on(IPC.ptyKill, (event, raw) => {
     const input = ptyKillSchema.safeParse(raw)
     if (fromMainWindow(event) && input.success) void ptys.kill(input.data.id)
+  })
+
+  ipcMain.handle(IPC.workspaceList, (event) => {
+    guard(event)
+    return store.list()
+  })
+  ipcMain.handle(IPC.workspacePick, async (event) => {
+    guard(event)
+    if (!mainWindow) return null
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: 'Abrir projeto',
+      buttonLabel: 'Abrir',
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    const folder = result.filePaths[0]
+    if (result.canceled || !folder) return null
+    return remember(await store.openFolder(folder))
+  })
+  ipcMain.handle(IPC.workspaceOpen, async (event, raw) => {
+    guard(event)
+    const { id } = workspaceOpenSchema.parse(raw)
+    const workspace = await store.get(id)
+    // The folder may have moved or been deleted since the last session.
+    return remember(await store.openFolder(workspace.path))
+  })
+  ipcMain.handle(IPC.workspaceInitial, async (event) => {
+    guard(event)
+    const folder = initialFolder()
+    return folder ? remember(await store.openFolder(folder)) : null
+  })
+  ipcMain.handle(IPC.workspaceSave, async (event, raw) => {
+    guard(event)
+    const workspace = workspaceSchema.parse(raw)
+    // The renderer never chooses where a workspace points.
+    await store.save({ ...workspace, path: openedPath(workspace.id), updatedAt: new Date().toISOString() })
+  })
+  ipcMain.handle(IPC.noteRead, (event, raw) => {
+    guard(event)
+    const { workspaceId, noteId } = noteReadSchema.parse(raw)
+    openedPath(workspaceId)
+    return store.readNote(workspaceId, noteId)
+  })
+  ipcMain.handle(IPC.noteWrite, (event, raw) => {
+    guard(event)
+    const { workspaceId, noteId, body } = noteWriteSchema.parse(raw)
+    openedPath(workspaceId)
+    return store.writeNote(workspaceId, noteId, body)
   })
 }
 

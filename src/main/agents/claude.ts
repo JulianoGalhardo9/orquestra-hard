@@ -1,0 +1,54 @@
+import { access, readdir } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { findExecutable } from '../platform'
+import type { LaunchCommand } from './types'
+
+/** Where Claude Code keeps its transcripts. Only file names are looked at, never contents. */
+function projectsDir(env: NodeJS.ProcessEnv): string {
+  return join(env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'), 'projects')
+}
+
+/**
+ * True when Claude Code already has a conversation with this id. `--resume` fails on an
+ * id that never got a message, so a fresh session must start with `--session-id` instead.
+ */
+export async function hasClaudeSession(sessionId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  const root = projectsDir(env)
+  const projects = await readdir(root).catch(() => [] as string[])
+  for (const project of projects) {
+    try {
+      await access(join(root, project, `${sessionId}.jsonl`))
+      return true
+    } catch {
+      // Not in this project.
+    }
+  }
+  return false
+}
+
+export function claudeArgs(sessionId: string, name: string, resume: boolean): string[] {
+  return resume ? ['--resume', sessionId, '--name', name] : ['--session-id', sessionId, '--name', name]
+}
+
+/** Starts a new Claude Code session, or resumes it when it already has a conversation. */
+export async function claudeLaunch(sessionId: string, name: string): Promise<LaunchCommand> {
+  const file = await findExecutable('claude')
+  if (!file) throw new Error('Claude Code não encontrado. Instale o `claude` e confira se ele está no PATH.')
+  const resume = await hasClaudeSession(sessionId)
+  return { file, args: claudeArgs(sessionId, name, resume), label: resume ? 'claude · retomado' : 'claude' }
+}
+
+/** Configuration the user chose, which every terminal should keep. */
+const CLAUDE_CONFIG_VARS = new Set(['CLAUDE_CONFIG_DIR'])
+
+/**
+ * Variables a running Claude Code session puts in its children's environment: session ids,
+ * messaging tokens and the child-session marker. When the app itself was started from a Claude
+ * Code terminal they leak into ours, so a Claude inside believes it is a sub-session and stops
+ * saving its transcript. Each terminal must start as an independent session.
+ */
+export function isInheritedClaudeSessionVar(key: string): boolean {
+  if (CLAUDE_CONFIG_VARS.has(key)) return false
+  return key === 'CLAUDECODE' || key.startsWith('CLAUDE_CODE_') || key === 'CLAUDE_PID' || key === 'CLAUDE_EFFORT'
+}

@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process'
+import { access, constants } from 'node:fs/promises'
 import { userInfo } from 'node:os'
+import { delimiter, join } from 'node:path'
 
 /** Everything that differs between macOS and Windows lives here. */
 export const isWindows = process.platform === 'win32'
@@ -43,7 +45,7 @@ function signalGroup(pid: number, signal: NodeJS.Signals): void {
   }
 }
 
-/** Shell flags that run one command after loading the login profile. */
+/** Shell flags that run one command after loading the login profile (macOS). */
 export function loginShellCommand(command: string): { file: string; args: string[] } {
   return { file: defaultShell(), args: ['-ilc', command] }
 }
@@ -52,4 +54,25 @@ export function runFile(file: string, args: string[], timeout: number): Promise<
   return new Promise((resolve) => {
     execFile(file, args, { timeout, env: process.env }, (_error, stdout) => resolve(String(stdout ?? '')))
   })
+}
+
+/**
+ * Finds a program on the PATH, like `which`. On Windows it also tries each PATHEXT
+ * extension (`claude.exe`, `claude.cmd`). Returns null when it is not installed.
+ */
+export async function findExecutable(name: string, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  const dirs = (env.PATH ?? env.Path ?? '').split(delimiter).filter(Boolean)
+  const exts = isWindows ? (env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';').filter(Boolean) : ['']
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = join(dir, name + ext.toLowerCase())
+      try {
+        await access(candidate, isWindows ? constants.F_OK : constants.X_OK)
+        return candidate
+      } catch {
+        // Not here.
+      }
+    }
+  }
+  return null
 }

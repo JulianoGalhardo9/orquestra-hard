@@ -120,3 +120,91 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Resize handles: quiet lines, small square grips. */
+.react-flow__resize-control.node-resize-line {
+  border-color: transparent;
+}
+.react-flow__resize-control.node-resize-handle {
+  width: 8px;
+  height: 8px;
+  border: 1px solid rgb(var(--fg));
+  border-radius: 2px;
+  background: rgb(var(--bg));
+}
+
+/* Markdown inside notes, at tool scale. */
+.markdown {
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgb(var(--fg));
+}
+.markdown > * + * {
+  margin-top: 0.6em;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.markdown h1 {
+  font-size: 17px;
+  letter-spacing: -0.01em;
+}
+.markdown ul,
+.markdown ol {
+  padding-left: 1.25em;
+}
+.markdown ul {
+  list-style: disc;
+}
+.markdown ol {
+  list-style: decimal;
+}
+.markdown li.task-list-item {
+  list-style: none;
+  margin-left: -1.25em;
+}
+.markdown li.task-list-item input {
+  margin-right: 0.4em;
+  accent-color: rgb(var(--fg));
+}
+.markdown a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown code {
+  font-family: 'JetBrains Mono Variable', ui-monospace, monospace;
+  font-size: 12px;
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: rgb(var(--fg) / 0.08);
+}
+.markdown pre {
+  padding: 0.6em 0.8em;
+  border-radius: 8px;
+  background: rgb(var(--fg) / 0.06);
+  overflow-x: auto;
+}
+.markdown pre code {
+  padding: 0;
+  background: none;
+}
+.markdown blockquote {
+  border-left: 2px solid rgb(var(--fg) / 0.2);
+  padding-left: 0.8em;
+  color: rgb(var(--muted));
+}
+.markdown table {
+  border-collapse: collapse;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid rgb(var(--fg) / 0.1);
+  padding: 0.25em 0.6em;
+}
+.markdown hr {
+  border-color: rgb(var(--fg) / 0.1);
+}
