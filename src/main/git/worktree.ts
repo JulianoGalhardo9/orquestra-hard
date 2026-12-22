@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { access, copyFile, mkdir, rename, rm } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { access, copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
+import { basename, dirname, join, resolve } from 'node:path'
 import type { ChangedFile, WorktreeChanges } from '@shared/ipc'
 import { findExecutable } from '../platform'
 
@@ -50,7 +50,7 @@ const exists = (path: string) => access(path).then(() => true, () => false)
 export class Worktrees {
   constructor(private readonly home: string) {}
 
-  private dir(workspaceId: string, nodeId: string): string {
+  dir(workspaceId: string, nodeId: string): string {
     // Short names: Windows still limits path length for many tools.
     return join(this.home, 'worktrees', workspaceId.slice(0, 8), nodeId.slice(0, 8))
   }
@@ -62,27 +62,42 @@ export class Worktrees {
 
   /** Creates the agent's copy the first time; returns the folder where it works. */
   async ensure(project: string, workspaceId: string, nodeId: string): Promise<string> {
-    if (!(await this.supported(project))) {
-      throw new Error('Para trabalhar numa cópia separada, o projeto precisa de um repositório git com pelo menos um commit.')
-    }
+    // One call for both answers: starting git takes a while on Windows.
+    const [head, prefix = ''] = await text(project, ['rev-parse', 'HEAD^{tree}', '--show-prefix']).then(
+      (out) => out.split('\n').map((line) => line.trim()),
+      () => {
+        throw new Error('Para trabalhar numa cópia separada, o projeto precisa de um repositório git com pelo menos um commit.')
+      },
+    )
     const dir = this.dir(workspaceId, nodeId)
     if (!(await exists(join(dir, '.git')))) {
       await mkdir(join(dir, '..'), { recursive: true })
       // Twice forced: the folder may be registered from before, but was deleted by hand.
       await git(project, ['worktree', 'add', '--force', '--detach', dir, 'HEAD'])
-      await git(dir, ['update-ref', ref(nodeId), await text(dir, ['rev-parse', 'HEAD^{tree}'])])
+      await git(project, ['update-ref', ref(nodeId), head!])
     }
     // The project may be a folder inside the repository.
-    const cwd = resolve(dir, await text(project, ['rev-parse', '--show-prefix']))
+    const cwd = resolve(dir, prefix)
     await mkdir(cwd, { recursive: true })
     return cwd
+  }
+
+  /** Deletes what `remove` had to leave behind in an earlier run. */
+  async sweep(): Promise<void> {
+    const root = join(this.home, 'worktrees')
+    for (const workspace of await readdir(root).catch(() => [] as string[])) {
+      for (const name of await readdir(join(root, workspace)).catch(() => [] as string[])) {
+        const dir = join(root, workspace, name)
+        if (!(await exists(join(dir, '.git')))) await erase(dir).catch(() => {})
+      }
+    }
   }
 
   async changes(workspaceId: string, nodeId: string): Promise<WorktreeChanges> {
     const dir = this.dir(workspaceId, nodeId)
     if (!(await exists(join(dir, '.git')))) return { tree: '', files: [], diff: '', truncated: false }
-    const tree = await snapshot(dir)
-    const base = await text(dir, ['rev-parse', '--verify', ref(nodeId)])
+    const [tree, base] = await Promise.all([snapshot(dir), text(dir, ['rev-parse', '--verify', ref(nodeId)])])
+    if (tree === base) return { tree, files: [], diff: '', truncated: false }
     const range = ['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', base, tree]
     const [names, counts, diff] = await Promise.all([
       text(dir, ['diff', '--name-status', '-z', ...range]),
@@ -125,27 +140,35 @@ export class Worktrees {
     await git(dir, ['read-tree', '--reset', '-u', ref(nodeId)])
   }
 
-  /** Deletes the copy. The caller closes the agent first and shows the user what is lost. */
-  async remove(project: string, workspaceId: string, nodeId: string, tree: string): Promise<void> {
+  /** Fails when the copy has something the user has not seen. Call it with the agent closed. */
+  async check(workspaceId: string, nodeId: string, tree: string): Promise<void> {
     const dir = this.dir(workspaceId, nodeId)
     if (await exists(join(dir, '.git'))) await expectTree(dir, tree)
-    if (await exists(dir)) {
-      // Moving first is all or nothing: a program still using the folder stops it here.
-      const trash = `${dir}-${randomUUID().slice(0, 8)}`
-      await moveAway(dir, trash)
-      // Not `git worktree remove`: this never follows a link, such as a shared node_modules.
-      await rm(trash, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-    }
-    await git(project, ['worktree', 'remove', '--force', dir]).catch(() => {})
+  }
+
+  /** Deletes the copy, after `check`. Nobody has to wait for it: `sweep` finishes what is left. */
+  async remove(project: string, workspaceId: string, nodeId: string): Promise<void> {
+    const dir = this.dir(workspaceId, nodeId)
+    // Where git registers this copy. Only this entry goes, never the user's other worktrees.
+    const admin = await adminDir(dir).catch(() => '')
+    if (admin && basename(dirname(admin)) === 'worktrees') await rm(admin, { recursive: true, force: true })
+    await erase(dir)
     await git(project, ['update-ref', '-d', ref(nodeId)]).catch(() => {})
   }
 }
 
 const ref = (nodeId: string) => `refs/orquestra/${nodeId}`
 
+/** Where git keeps the state of a worktree: its `.git` is a file that points there. */
+async function adminDir(dir: string): Promise<string> {
+  const target = /^gitdir: (.+)$/m.exec(await readFile(join(dir, '.git'), 'utf8'))?.[1]
+  if (!target) throw new Error('A cópia do agente está incompleta.')
+  return resolve(dir, target.trim())
+}
+
 /** The folder as a git tree, new files included, without touching the agent's own index. */
 async function snapshot(dir: string): Promise<string> {
-  const index = resolve(dir, await text(dir, ['rev-parse', '--git-path', 'index']))
+  const index = join(await adminDir(dir), 'index')
   const temporary = `${index}.orq-${randomUUID()}`
   const env = { GIT_INDEX_FILE: temporary }
   try {
@@ -163,14 +186,18 @@ async function expectTree(dir: string, tree: string): Promise<void> {
   }
 }
 
-async function moveAway(from: string, to: string): Promise<void> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await rename(from, to)
-    } catch (error) {
-      if (attempt >= 15) throw new Error('Algum programa ainda usa a cópia do agente. Feche-o e tente de novo.', { cause: error })
-      await new Promise((done) => setTimeout(done, 200))
-    }
+/**
+ * Deletes a folder without following links, such as a shared node_modules. A program may still
+ * sit in it, like a helper the agent left running: what stays is deleted at the next launch.
+ */
+async function erase(dir: string): Promise<void> {
+  // Without it the folder is no longer a copy, so `sweep` knows it can go.
+  await rm(join(dir, '.git'), { force: true, maxRetries: 10, retryDelay: 100 })
+  try {
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+  } catch {
+    const left = await readdir(dir).catch(() => [] as string[])
+    await Promise.all(left.map((name) => rm(join(dir, name), { recursive: true, force: true }).catch(() => {})))
   }
 }
 

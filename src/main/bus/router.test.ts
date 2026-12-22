@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MAX_CREATED, type SpawnRequest } from '@shared/agents'
 import type { Workspace } from '@shared/workspace'
 import { MAX_HOPS, Router, sanitize } from './router'
 
@@ -15,6 +16,7 @@ let graph: Workspace
 let written: { pty: string; data: string }[]
 let router: Router
 let tokens: Record<string, string>
+let requests: SpawnRequest[]
 
 function setup() {
   graph = {
@@ -31,12 +33,14 @@ function setup() {
     updatedAt: '2026-12-22T00:00:00.000Z',
   }
   written = []
+  requests = []
   router = new Router({
     graph: () => graph,
     write: (pty, data) => written.push({ pty, data }),
     log: () => {},
     status: () => {},
     transit: () => {},
+    spawnRequests: (list) => (requests = list),
     readNote: async () => '',
     writeNote: async () => {},
   })
@@ -189,5 +193,80 @@ describe('loop limit', () => {
     expect(sent).toBe(MAX_HOPS)
     router.userInput(from, '\r')
     expect(await send(from, to === 'dev' ? 'Dev' : 'Líder')).toMatchObject({ ok: true })
+  })
+})
+
+describe('agents created by the Lead', () => {
+  const create = (from = 'lead', role = 'revisor', name?: string) =>
+    router.handle({ token: tokens[from]!, command: 'create', role, name, body: 'revise X', isolated: false, timeoutMs: 5000 })
+  const asLead = () => Object.assign(graph.nodes[0]!, { role: 'lead' })
+  /** What the canvas does when the user approves. */
+  const approve = (id: string) => {
+    graph.nodes.push({ ...claude(id, `Agente ${id}`), role: 'reviewer', createdBy: 'lead' })
+    graph.edges.push({ id: `e-${id}`, source: 'lead', target: id })
+    router.decide(requests[0]!.id, id)
+  }
+
+  it('is refused to anyone but a Lead the user created', async () => {
+    expect(await create()).toMatchObject({ ok: false })
+    Object.assign(graph.nodes[0]!, { role: 'lead', createdBy: 'other' })
+    expect(await create()).toMatchObject({ ok: false })
+    expect(requests).toEqual([])
+  })
+
+  it('refuses an unknown role, another Lead and a name in use', async () => {
+    asLead()
+    expect(await create('lead', 'mágico')).toMatchObject({ ok: false })
+    expect(await create('lead', 'líder')).toMatchObject({ ok: false })
+    expect(await create('lead', 'dev', 'dev')).toMatchObject({ ok: false })
+  })
+
+  it('hands over the task once the approved agent is ready', async () => {
+    asLead()
+    const answer = create()
+    expect(requests).toMatchObject([{ from: 'lead', role: 'reviewer', task: 'revise X' }])
+    approve('new')
+    await expect(answer).resolves.toMatchObject({ ok: true })
+    expect(requests).toEqual([])
+    router.register({ ptyId: 'new', nodeId: 'new', workspaceId: 'w1', receives: true })
+    expect(pastes('new')).toEqual([])
+    router.setState('new', 'idle')
+    expect(pastes('new')[0]!.data).toContain('revise X')
+  })
+
+  it('creates nothing when the user refuses', async () => {
+    asLead()
+    const answer = create()
+    router.decide(requests[0]!.id, null)
+    await expect(answer).resolves.toMatchObject({ ok: false })
+    expect(requests).toEqual([])
+  })
+
+  it('tells the Lead later when the command stopped waiting', async () => {
+    asLead()
+    router.setState('lead', 'working')
+    const answer = create()
+    vi.advanceTimersByTime(6000)
+    await expect(answer).resolves.toMatchObject({ ok: true, output: expect.stringContaining('ainda não decidiu') })
+    router.decide(requests[0]!.id, null)
+    router.setState('lead', 'idle')
+    expect(pastes('lead')[0]!.data).toContain('recusou')
+  })
+
+  it(`stops at ${MAX_CREATED}, counting the ones still waiting`, async () => {
+    asLead()
+    void create()
+    approve('n1')
+    for (let i = 1; i < MAX_CREATED; i++) void create()
+    expect(requests).toHaveLength(MAX_CREATED - 1)
+    expect(await create()).toMatchObject({ ok: false, error: expect.stringContaining('Limite') })
+  })
+
+  it('drops the request when the Lead closes', async () => {
+    asLead()
+    const answer = create()
+    router.exited('lead')
+    await expect(answer).resolves.toMatchObject({ ok: false })
+    expect(requests).toEqual([])
   })
 })

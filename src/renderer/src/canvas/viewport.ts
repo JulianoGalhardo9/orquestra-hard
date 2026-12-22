@@ -1,17 +1,14 @@
-/** xterm only lines up with the mouse and renders crisp at exactly 100%. */
+/** At 100% every terminal takes the mouse; elsewhere only the selected one does. */
 export const INTERACTIVE_ZOOM = 1
-/** Below this the terminal is unreadable, so the node shows a summary instead. */
-export const SUMMARY_ZOOM = 0.5
-
-export type TerminalMode = 'interactive' | 'preview' | 'summary'
+/** Below this the text is too small to work with. */
+export const READABLE_ZOOM = 0.5
 
 export function isInteractiveZoom(zoom: number): boolean {
   return Math.abs(zoom - INTERACTIVE_ZOOM) < 0.001
 }
 
-export function terminalMode(zoom: number): TerminalMode {
-  if (isInteractiveZoom(zoom)) return 'interactive'
-  return zoom < SUMMARY_ZOOM ? 'summary' : 'preview'
+export function isReadableZoom(zoom: number): boolean {
+  return zoom >= READABLE_ZOOM
 }
 
 /**

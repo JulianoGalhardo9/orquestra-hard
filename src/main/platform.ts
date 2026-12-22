@@ -28,12 +28,14 @@ export function hangUpTree(pid: number, close: () => void): void {
 }
 
 /** Kills whatever is left of the tree. */
-export function forceKillTree(pid: number): void {
+export function forceKillTree(pid: number): Promise<void> {
   if (isWindows) {
-    execFile('taskkill', ['/PID', String(pid), '/T', '/F'], () => {})
-    return
+    return new Promise((resolve) => {
+      execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => resolve())
+    })
   }
   signalGroup(pid, 'SIGKILL')
+  return Promise.resolve()
 }
 
 /** The PTY leads its own process group, so a negative pid reaches every child. */

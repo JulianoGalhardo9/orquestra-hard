@@ -79,3 +79,31 @@ A cópia é opcional, porque cria registros no repositório do usuário. Fica em
 ## 2026-12-22: trazer mudanças é aplicar um patch, sem commit
 
 `git apply` é tudo ou nada: se um trecho conflita, o projeto não muda. O usuário revisa e commita. Trazer, descartar e encerrar valem só para a árvore que ele viu na janela.
+
+## 2026-12-22: o Líder pede, o usuário cria
+
+Cada agente gasta tokens do usuário, então `orq create` só abre um pedido no canvas. Limite de 4 por Líder, contando pedidos em espera; agente criado não cria outros. Se o usuário demora, o comando termina e a decisão chega como mensagem.
+
+## 2026-12-22: resumo de ausência sem IA
+
+O resumo conta estados e mensagens que o app já conhece. Não lê o texto dos terminais nem gasta tokens.
+
+## 2026-12-22: cordas contornam os cartões
+
+Quando há um cartão entre os dois ligados, a corda segue o caminho mais curto por fora (grafo de visibilidade em `detour.ts`) e, solta, apoia nos cartões em vez de passar por trás. Só passa por trás se não houver caminho, como com cartões sobrepostos.
+
+## 2026-12-22: projetos por cima do canvas
+
+O botão "Projetos" fechava o projeto e encerrava os terminais só para mostrar a lista. A tela agora abre por cima (e também o início, ao clicar na marca), com o canvas montado, e nada é encerrado até outro projeto ser escolhido. A lista traz nós e conexões de cada projeto para desenhar a miniatura.
+
+## 2026-12-22: tela de início animada
+
+A pedido do usuário, a tela de início mostra uma equipe de agentes fazendo uma tarefa, com as mesmas cordas do canvas, e o nome do projeto regido pela faísca da marca. É uma exceção à regra de nada se mover com o app parado. Com `prefers-reduced-motion`, aparece só o resultado final, parado.
+
+## 2026-12-22: o zoom não altera o terminal
+
+Redesenhar a letra a cada zoom fazia o conteúdo pular, e o resumo abaixo de 50% trocava a imagem. O terminal agora usa o renderizador DOM com fonte fixa e só é escalado, sem addon WebGL e sem resumo. A posição do mouse é corrigida em `scaleMouse`, que usa uma API interna do xterm.
+
+## 2026-12-22: encerrar um agente isolado nunca fica preso
+
+Um programa auxiliar do agente pode segurar a pasta da cópia. O app encerra a árvore de processos, apaga o que der e remove o resto na próxima abertura. Se algo falhar antes disso, a janela oferece encerrar e manter a cópia.

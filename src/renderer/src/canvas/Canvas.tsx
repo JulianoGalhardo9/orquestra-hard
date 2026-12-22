@@ -3,6 +3,8 @@ import { Background, BackgroundVariant, ConnectionMode, Panel, ReactFlow, useRea
 import { hasModifier, isMac } from '@/lib/keys'
 import { nextNeedingYou, useRuntime } from '@/store/runtime'
 import { useWorkspace } from '@/store/workspace'
+import { AwayPanel } from '@/components/AwayPanel'
+import { SpawnRequests } from '@/components/SpawnRequests'
 import { MessageEdge } from './MessageEdge'
 import { NoteNode } from './NoteNode'
 import { TerminalNode } from './TerminalNode'
@@ -106,6 +108,10 @@ export function Canvas() {
       <Background variant={BackgroundVariant.Dots} gap={24} size={2} color="rgb(var(--fg) / 0.08)" />
       {nodes.length === 0 && <EmptyHint />}
       <ZoomControls />
+      <Panel position="top-right" className="flex w-[380px] max-w-[calc(100%-30px)] flex-col gap-3">
+        <SpawnRequests />
+        <AwayPanel />
+      </Panel>
     </ReactFlow>
   )
 }

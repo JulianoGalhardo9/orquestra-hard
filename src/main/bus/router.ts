@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import type { AgentState, AgentStatus, Transit } from '@shared/agents'
+import { MAX_CREATED, type AgentState, type AgentStatus, type SpawnRequest, type Transit } from '@shared/agents'
 import type { BusRequest, BusResponse } from '@shared/bus'
-import { ROLES } from '@shared/roles'
+import { ROLE_IDS, ROLES } from '@shared/roles'
 import type { Workspace, WorkspaceNode } from '@shared/workspace'
 
 export const MAX_HOPS = 8
@@ -17,6 +17,8 @@ export interface Message {
   body: string
   replyTo?: string
   hops: number
+  /** Written by the app itself, about a request of the agent. */
+  notice?: boolean
 }
 
 export interface LogEntry extends Message {
@@ -30,6 +32,8 @@ export interface RouterDeps {
   log(workspaceId: string, entry: LogEntry): void
   status(status: AgentStatus): void
   transit(transit: Transit): void
+  /** Every agent waiting for the user's yes. */
+  spawnRequests(requests: SpawnRequest[]): void
   readNote(workspaceId: string, noteId: string): Promise<string>
   writeNote(workspaceId: string, noteId: string, body: string): Promise<void>
 }
@@ -63,6 +67,13 @@ interface Pending {
   answer: (response: BusResponse) => void
 }
 
+interface Spawn {
+  request: SpawnRequest
+  hops: number
+  /** Set while the command still waits; afterwards the decision arrives as a message. */
+  answer?: (response: BusResponse) => void
+}
+
 const fail = (error: string): BusResponse => ({ ok: false, error })
 const done = (output: string): BusResponse => ({ ok: true, output })
 
@@ -78,6 +89,9 @@ export class Router {
   /** Who sent each message, to route its reply. */
   private messages = new Map<string, Message>()
   private asks = new Map<string, Pending>()
+  private spawns = new Map<string, Spawn>()
+  /** Messages for agents just approved, whose terminal has not started yet. */
+  private early = new Map<string, Delivery[]>()
   private paused = false
 
   constructor(private readonly deps: RouterDeps) {}
@@ -87,12 +101,15 @@ export class Router {
     // Messages that were waiting survive a restart of the same node.
     const previous = this.byNode(input.nodeId)
     if (previous) this.terminals.delete(previous.ptyId)
+    this.dropSpawns(input.nodeId)
+    const early = this.early.get(input.nodeId) ?? []
+    this.early.delete(input.nodeId)
     const terminal: Terminal = {
       ...input,
       token,
       // A shell never reports a state: it is simply there.
       state: input.receives ? 'starting' : 'idle',
-      queue: previous?.queue.filter((d) => !d.answer) ?? [],
+      queue: [...(previous?.queue.filter((d) => !d.answer) ?? []), ...early],
       draft: false,
       lastInput: 0,
       hops: 0,
@@ -108,6 +125,7 @@ export class Router {
     clearTimeout(terminal.timer)
     terminal.state = 'exited'
     this.publish(terminal)
+    this.dropSpawns(terminal.nodeId)
     for (const [id, ask] of this.asks) {
       if (ask.target !== terminal.nodeId && ask.asker !== terminal.nodeId) continue
       this.asks.delete(id)
@@ -173,6 +191,8 @@ export class Router {
         this.deps.transit({ from: me.nodeId, to: note.id })
         return done('Nota gravada.')
       }
+      case 'create':
+        return this.create(me, request, signal)
       case 'send':
       case 'ask': {
         const node = this.peers(me).find((n) => n.kind === 'terminal' && same(n.name, request.to))
@@ -230,6 +250,91 @@ export class Router {
     }
   }
 
+  /** Only asks: the agent exists after the user approves it on the canvas. */
+  private create(me: Terminal, request: Extract<BusRequest, { command: 'create' }>, signal?: AbortSignal): Promise<BusResponse> | BusResponse {
+    const nodes = this.deps.graph(me.workspaceId)?.nodes ?? []
+    const node = nodes.find((n) => n.id === me.nodeId)
+    if (node?.kind !== 'terminal' || node.role !== 'lead' || node.createdBy) {
+      return fail('Só um agente com o papel Líder pode criar agentes.')
+    }
+    const role = ROLE_IDS.find((id) => id !== 'lead' && (same(id, request.role) || same(ROLES[id].name, request.role)))
+    if (!role) {
+      const names = ROLE_IDS.filter((id) => id !== 'lead').map((id) => ROLES[id].name)
+      return fail(`Papel "${request.role}" não existe. Use um destes: ${names.join(', ')}.`)
+    }
+    const waiting = [...this.spawns.values()].filter((s) => s.request.from === me.nodeId)
+    const created = nodes.filter((n) => n.kind === 'terminal' && n.createdBy === me.nodeId)
+    if (created.length + waiting.length >= MAX_CREATED) {
+      return fail(`Limite de ${MAX_CREATED} agentes atingido. Use os que já existem ou peça ao usuário para encerrar um.`)
+    }
+    if (request.name && [...nodes.map((n) => n.name), ...waiting.map((s) => s.request.name ?? '')].some((n) => same(n, request.name!))) {
+      return fail(`Já existe "${request.name}" no canvas. Escolha outro nome.`)
+    }
+    const hops = me.hops + 1
+    if (hops > MAX_HOPS) return fail(`Limite de ${MAX_HOPS} saltos atingido. Pare e fale com o usuário.`)
+
+    const id = `s-${randomBytes(4).toString('hex')}`
+    return new Promise((resolve) => {
+      const spawn: Spawn = {
+        request: { id, from: me.nodeId, role, name: request.name, task: sanitize(request.body), isolated: request.isolated },
+        hops,
+      }
+      const stopWaiting = () => {
+        clearTimeout(timer)
+        spawn.answer = undefined
+      }
+      const timer = setTimeout(() => {
+        stopWaiting()
+        resolve(done('O usuário ainda não decidiu. Não peça de novo: a decisão chegará como mensagem.'))
+      }, request.timeoutMs)
+      signal?.addEventListener('abort', stopWaiting)
+      spawn.answer = (response) => {
+        stopWaiting()
+        resolve(response)
+      }
+      this.spawns.set(id, spawn)
+      this.publishSpawns()
+    })
+  }
+
+  /** The user's answer. `nodeId` is the new agent, already saved on the canvas; null refuses. */
+  decide(id: string, nodeId: string | null): void {
+    const spawn = this.spawns.get(id)
+    if (!spawn) return
+    this.spawns.delete(id)
+    this.publishSpawns()
+    const lead = this.byNode(spawn.request.from)
+    if (!lead) return
+    const role = ROLES[spawn.request.role].name
+    const node = nodeId ? this.peers(lead).find((n) => n.id === nodeId) : undefined
+    let text = `O usuário recusou o agente ${role}. Siga sem ele e não peça de novo.`
+    if (node) {
+      const message = this.message(lead.nodeId, node.id, spawn.request.task, spawn.hops)
+      const target = this.byNode(node.id)
+      if (target) this.enqueue(target, { message })
+      else {
+        this.early.set(node.id, [{ message }])
+        this.deps.log(lead.workspaceId, { ...message, status: 'queued', at: new Date().toISOString() })
+      }
+      text = `${node.name} foi criado e recebe a tarefa quando iniciar (mensagem ${message.id}). A resposta chegará como mensagem.`
+    }
+    if (spawn.answer) spawn.answer(node ? done(text) : fail(text))
+    else this.enqueue(lead, { message: { ...this.message(lead.nodeId, lead.nodeId, text, spawn.hops), notice: true } })
+  }
+
+  private dropSpawns(nodeId: string): void {
+    for (const [id, spawn] of this.spawns) {
+      if (spawn.request.from !== nodeId) continue
+      this.spawns.delete(id)
+      spawn.answer?.(fail('O pedido foi cancelado.'))
+      this.publishSpawns()
+    }
+  }
+
+  private publishSpawns(): void {
+    this.deps.spawnRequests([...this.spawns.values()].map((s) => s.request))
+  }
+
   private message(from: string, to: string, body: string, hops: number, replyTo?: string): Message {
     const message = { id: `m-${randomBytes(4).toString('hex')}`, from, to, body: sanitize(body), hops, replyTo }
     this.messages.set(message.id, message)
@@ -281,7 +386,7 @@ export class Router {
       return
     }
     // The line may have been removed while the message waited.
-    const connected = this.peers(t).some((n) => n.id === next.message.from)
+    const connected = next.message.notice || this.peers(t).some((n) => n.id === next.message.from)
     t.queue.shift()
     if (!connected) {
       this.publish(t)
@@ -297,11 +402,12 @@ export class Router {
 
   private delivered(t: Terminal, message: Message): void {
     this.deps.log(t.workspaceId, { ...message, status: 'delivered', at: new Date().toISOString() })
-    this.deps.transit({ from: message.from, to: message.to })
+    if (!message.notice) this.deps.transit({ from: message.from, to: message.to })
     this.publish(t)
   }
 
   private render(t: Terminal, m: Message): string {
+    if (m.notice) return `[orq] Aviso do Orquestra Hard. ${m.body}`
     const name = this.deps.graph(t.workspaceId)?.nodes.find((n) => n.id === m.from)?.name ?? 'agente'
     const header = m.replyTo
       ? `[orq] Resposta de ${name} à sua mensagem ${m.replyTo}.`

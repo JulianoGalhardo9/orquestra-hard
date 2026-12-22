@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -114,13 +114,41 @@ describe('Worktrees', () => {
   it.concurrent('leaves no trace in the repository after removal, and can start again', async () => {
     const { project, git, trees, dir } = await setup()
     await writeFile(join(dir, 'a.txt'), 'changed\n')
-    await expect(trees.remove(project, WS, NODE, '0'.repeat(40))).rejects.toThrow(/mudou mais arquivos/)
-    await trees.remove(project, WS, NODE, (await trees.changes(WS, NODE)).tree)
+    await expect(trees.check(WS, NODE, '0'.repeat(40))).rejects.toThrow(/mudou mais arquivos/)
+    await trees.check(WS, NODE, (await trees.changes(WS, NODE)).tree)
+    await trees.remove(project, WS, NODE)
     expect(existsSync(dir)).toBe(false)
     expect((await git('worktree', 'list')).split('\n')).toHaveLength(1)
     expect(await git('for-each-ref', 'refs/orquestra')).toBe('')
     expect(await git('status', '--porcelain')).toBe('')
     expect(await trees.ensure(project, WS, NODE)).toBe(dir)
+  })
+
+  it.concurrent('is removed even with a program inside, without touching other worktrees', async () => {
+    const { project, git, trees, dir } = await setup()
+    const mine = join(project, '..', 'mine')
+    await git('worktree', 'add', '--detach', mine)
+    await rm(mine, { recursive: true })
+    const helper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: dir, stdio: 'ignore' })
+    try {
+      await trees.remove(project, WS, NODE)
+      expect(existsSync(join(dir, 'a.txt'))).toBe(false)
+      const list = await git('worktree', 'list')
+      expect(list).not.toContain('home')
+      expect(list).toContain('mine')
+    } finally {
+      const gone = new Promise((done) => helper.once('exit', done))
+      helper.kill()
+      await gone
+    }
+    await trees.sweep()
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it.concurrent('sweeping keeps the copies in use', async () => {
+    const { trees, dir } = await setup()
+    await trees.sweep()
+    expect(existsSync(join(dir, 'a.txt'))).toBe(true)
   })
 
   it.concurrent('works from a folder inside the repository', async () => {

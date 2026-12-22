@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { prefersReducedMotion } from '@/lib/motion'
-import { createRope, ropePath, slackBetween, STEP, stepRope, type Point, type Rope } from './rope'
+import { createRope, ropePath, slackBetween, STEP, stepRope, type Course, type Point, type Rope } from './rope'
+
+/** Ten seconds after the last change a rope stops, whatever happens. */
+const MAX_STEPS = 10 / STEP
 
 interface Drawn {
   path: string
@@ -14,24 +17,31 @@ const draw = (rope: Rope): Drawn => {
 
 /**
  * A rope between two ends. One loop runs from the first movement until the rope rests;
- * moving an end only tells that loop where to go, so dragging never interrupts it.
+ * moving an end or a card in the way only tells that loop where to go, so dragging never interrupts it.
  */
-export function useRope(ax: number, ay: number, bx: number, by: number, stacked: boolean): Drawn {
+export function useRope(ax: number, ay: number, bx: number, by: number, stacked: boolean, course: Course | undefined): Drawn {
   const [drawn, setDrawn] = useState<Drawn>(() => draw(createRope({ x: ax, y: ay }, { x: bx, y: by })))
   const rope = useRef<Rope | null>(null)
   const ends = useRef({ a: { x: ax, y: ay }, b: { x: bx, y: by }, stacked })
+  const latest = useRef(course)
+  // A course is a new object on every canvas change; only a different one wakes the rope.
+  const courseKey = JSON.stringify(course)
+  const steps = useRef(0)
   const frame = useRef(0)
   const quiet = useRef(0)
 
   useEffect(() => {
     ends.current = { a: { x: ax, y: ay }, b: { x: bx, y: by }, stacked }
+    latest.current = course
+    steps.current = 0
     const current = (rope.current ??= createRope(ends.current.a, ends.current.b))
     quiet.current = 0
     if (frame.current) return
 
     const advance = () => {
       const { a, b, stacked } = ends.current
-      const moved = stepRope(current, a, b, slackBetween(a, b, stacked))
+      const moved = stepRope(current, a, b, slackBetween(a, b, stacked), latest.current)
+      steps.current++
       quiet.current = moved < 0.08 ? quiet.current + 1 : 0
     }
     let last = performance.now()
@@ -46,10 +56,12 @@ export function useRope(ax: number, ay: number, bx: number, by: number, stacked:
         for (; owed >= STEP; owed -= STEP) advance()
       }
       setDrawn(draw(current))
-      frame.current = quiet.current < 20 ? requestAnimationFrame(tick) : 0
+      // Squeezed between cards it might never lie quite still.
+      frame.current = quiet.current < 20 && steps.current < MAX_STEPS ? requestAnimationFrame(tick) : 0
     }
     frame.current = requestAnimationFrame(tick)
-  }, [ax, ay, bx, by, stacked])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ax, ay, bx, by, stacked, courseKey])
 
   useEffect(
     () => () => {

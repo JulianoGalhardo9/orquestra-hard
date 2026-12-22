@@ -54,13 +54,15 @@ export class WorkspaceStore {
   }
 
   async list(): Promise<WorkspaceSummary[]> {
+    // A project just left may still be saving.
+    await Promise.all(this.queues.values())
     const base = join(this.root, 'workspaces')
     const ids = await readdir(base).catch(() => [] as string[])
     const found = await Promise.all(
       ids.map(async (id) => {
         try {
-          const { name, path, updatedAt } = migrateWorkspace(await readJson(this.file(id)))
-          return { id, name, path, updatedAt }
+          const { name, path, updatedAt, nodes, edges } = migrateWorkspace(await readJson(this.file(id)))
+          return { id, name, path, updatedAt, nodes, edges }
         } catch {
           return null
         }

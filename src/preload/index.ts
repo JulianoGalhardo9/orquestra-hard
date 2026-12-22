@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC } from '@shared/channels'
-import type { AgentStatus, Transit } from '@shared/agents'
+import type { AgentStatus, SpawnRequest, Transit } from '@shared/agents'
 import type { OrqApi, PtyData, PtyExit } from '@shared/ipc'
 
 /** Subscribes to a main→renderer channel without leaking the IPC event object. */
@@ -48,6 +48,8 @@ const api: OrqApi = {
   bus: {
     pause: (paused) => ipcRenderer.send(IPC.busPause, { paused }),
     onStatus: (listener) => subscribe<AgentStatus>(IPC.agentStatus, listener),
+    onSpawnRequests: (listener) => subscribe<SpawnRequest[]>(IPC.spawnRequests, listener),
+    decideSpawn: (id, nodeId) => ipcRenderer.send(IPC.spawnDecide, { id, nodeId }),
     onTransit: (listener) => subscribe<Transit>(IPC.transit, listener),
   },
 }

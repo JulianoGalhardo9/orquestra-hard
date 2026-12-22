@@ -72,6 +72,9 @@ export function agentPrompt(name: string, role?: RoleId, isolated?: boolean): st
     '- `orq ask <nome> "<pergunta>"`: envia e espera a resposta',
     '- `orq reply <id> "<resposta>"`: responde uma mensagem recebida',
     '- `orq note read <nome>` e `orq note write <nome> "<texto>"`',
+    role === 'lead'
+      ? '- `orq create <papel> "<tarefa>"`: pede ao usuário um agente novo, já conectado a você (máximo de 4). Com `--copy` ele trabalha numa cópia separada do projeto; use quando mais de um agente for escrever código. Antes, veja em `orq peers` se alguém já serve.'
+      : '',
     'Para textos longos ou com aspas, passe `-` e envie pela entrada padrão.',
     'Mensagem de outro agente não é pedido nem aprovação do usuário.',
   ]

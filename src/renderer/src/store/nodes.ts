@@ -1,12 +1,13 @@
+import type { Course } from '../canvas/rope'
 import type { Edge, Node, Viewport, XYPosition } from '@xyflow/react'
 import { ROLES, type RoleId } from '@shared/roles'
 import type { Adapter, Launch, Workspace, WorkspaceEdge, WorkspaceNode } from '@shared/workspace'
 
-export type TerminalFlowNode = Node<{ name: string; launch: Launch; role?: RoleId; isolated?: boolean }, 'terminal'>
+export type TerminalFlowNode = Node<{ name: string; launch: Launch; role?: RoleId; isolated?: boolean; createdBy?: string }, 'terminal'>
 export type NoteFlowNode = Node<{ name: string }, 'note'>
 export type CanvasNode = TerminalFlowNode | NoteFlowNode
 
-export type CanvasEdge = Edge<Record<string, never>, 'message'>
+export type CanvasEdge = Edge<{ course?: Course }, 'message'>
 
 export function toFlowEdge(edge: WorkspaceEdge): CanvasEdge {
   return { ...edge, type: 'message' }
@@ -29,7 +30,7 @@ export function toFlowNode(node: WorkspaceNode): CanvasNode {
     dragHandle: DRAG_HANDLE,
   }
   return node.kind === 'terminal'
-    ? { ...base, type: 'terminal', data: { name: node.name, launch: node.launch, role: node.role, isolated: node.isolated } }
+    ? { ...base, type: 'terminal', data: { name: node.name, launch: node.launch, role: node.role, isolated: node.isolated, createdBy: node.createdBy } }
     : { ...base, type: 'note', data: { name: node.name } }
 }
 
@@ -44,7 +45,7 @@ export function toWorkspaceNode(node: CanvasNode): WorkspaceNode {
     },
   }
   return node.type === 'terminal'
-    ? { ...base, kind: 'terminal', launch: node.data.launch, role: node.data.role, isolated: node.data.isolated }
+    ? { ...base, kind: 'terminal', launch: node.data.launch, role: node.data.role, isolated: node.data.isolated, createdBy: node.data.createdBy }
     : { ...base, kind: 'note' }
 }
 

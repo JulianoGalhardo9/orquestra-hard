@@ -7,6 +7,8 @@ const USAGE = `uso:
   orq send <nome> "<mensagem>"       envia sem esperar
   orq ask <nome> "<pergunta>"        envia e espera a resposta (--timeout <segundos>, padrão 110)
   orq reply <id> "<resposta>"
+  orq create <papel> "<tarefa>"       pede ao usuário um agente novo (só o Líder)
+                                     opções: --name <nome>, --copy (cópia separada do projeto)
   orq note read <nome>
   orq note write <nome> "<texto>"
 Use - no lugar do texto para lê-lo da entrada padrão (várias linhas, aspas).`
@@ -31,6 +33,14 @@ async function parse(argv: string[]): Promise<Command | null> {
   let timeoutMs = DEFAULT_TIMEOUT_S * 1000
   const flag = args.indexOf('--timeout')
   if (flag !== -1) timeoutMs = Number(args.splice(flag, 2)[1]) * 1000
+  let name: string | undefined
+  let isolated = false
+  if (args[0] === 'create') {
+    const named = args.indexOf('--name')
+    if (named !== -1) name = args.splice(named, 2)[1]
+    const copy = args.indexOf('--copy')
+    if (copy !== -1) isolated = args.splice(copy, 1).length > 0
+  }
   const [command, first, ...rest] = args
 
   if (command === 'peers') return { command } as Command
@@ -40,6 +50,9 @@ async function parse(argv: string[]): Promise<Command | null> {
   }
   if ((command === 'send' || command === 'ask') && first && rest.length) {
     return { command, to: first, body: await text(rest), timeoutMs } as Command
+  }
+  if (command === 'create' && first && rest.length) {
+    return { command, role: first, name, body: await text(rest), isolated, timeoutMs } as Command
   }
   if (command === 'reply' && first && rest.length) return { command, id: first, body: await text(rest) } as Command
   if (command === 'note' && first === 'read' && rest.length) {

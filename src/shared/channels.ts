@@ -19,6 +19,8 @@ export const IPC = {
   agentStatus: 'agent:status',
   transit: 'bus:transit',
   busPause: 'bus:pause',
+  spawnRequests: 'spawn:requests',
+  spawnDecide: 'spawn:decide',
   noteChanged: 'note:changed',
   agentsInstalled: 'agents:installed',
   filesList: 'files:list',

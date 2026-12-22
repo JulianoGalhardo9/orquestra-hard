@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useReactFlow, useViewportStore, type NodeProps } from '@xyflow/react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
-import { WebglAddon } from '@xterm/addon-webgl'
 import type { Adapter } from '@shared/workspace'
 import { ROLES } from '@shared/roles'
 import { AgentLogo } from '@/components/AgentLogo'
@@ -15,21 +14,35 @@ import { TERMINAL_MIN, type TerminalFlowNode } from '@/store/nodes'
 import { useRuntime } from '@/store/runtime'
 import { useWorkspace } from '@/store/workspace'
 import { NodeFrame } from './NodeFrame'
-import { snapViewport, terminalMode } from './viewport'
+import { isInteractiveZoom, isReadableZoom, snapViewport } from './viewport'
 
-const SUMMARY_LINES = 8
+const FONT_SIZE = 14
 /** The system's own terminal fonts and xterm's default colors, so CLIs draw as they expect. */
 const FONT = '"Cascadia Mono", Consolas, Menlo, monospace'
 
-/** Last non-empty lines of the buffer, for the zoomed-out summary. */
-function tailLines(term: Terminal, count: number): string[] {
-  const buffer = term.buffer.active
-  const lines: string[] = []
-  for (let y = buffer.baseY + buffer.cursorY; y >= 0 && lines.length < count; y--) {
-    const text = buffer.getLine(y)?.translateToString(true) ?? ''
-    if (text.trim()) lines.unshift(text)
+interface MouseService {
+  getCoords(event: MouseEvent, element: HTMLElement, ...rest: unknown[]): unknown
+  getMouseReportCoords(event: MouseEvent, element: HTMLElement): unknown
+}
+
+/**
+ * The canvas scales the terminal as a whole, but xterm measures the mouse in screen pixels.
+ * This gives it the position the mouse would have at 100%. No public API covers it.
+ */
+function scaleMouse(term: Terminal): void {
+  const service = (term as unknown as { _core?: { _mouseService?: MouseService } })._core?._mouseService
+  if (!service) return
+  const unscaled = (event: MouseEvent, element: HTMLElement) => {
+    const rect = element.getBoundingClientRect()
+    const scale = rect.width / element.offsetWidth || 1
+    return {
+      clientX: rect.left + (event.clientX - rect.left) / scale,
+      clientY: rect.top + (event.clientY - rect.top) / scale,
+    } as MouseEvent
   }
-  return lines
+  const { getCoords, getMouseReportCoords } = service
+  service.getCoords = (event, element, ...rest) => getCoords.call(service, unscaled(event, element), element, ...rest)
+  service.getMouseReportCoords = (event, element) => getMouseReportCoords.call(service, unscaled(event, element), element)
 }
 
 const KIND: Record<Adapter, string> = { shell: 'Shell', claude: 'Claude', codex: 'GPT', gemini: 'Gemini', opencode: 'OpenCode' }
@@ -48,20 +61,16 @@ function KindLabel({ adapter }: { adapter: Adapter }) {
 export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAbsoluteY, width, height }: NodeProps<TerminalFlowNode>) {
   const hostRef = useRef<HTMLDivElement>(null)
   const termRef = useRef<Terminal | null>(null)
-  const fitRef = useRef<FitAddon | null>(null)
   const [process, setProcess] = useState<'starting' | 'running' | 'exited'>('starting')
   const [label, setLabel] = useState('')
   const [generation, setGeneration] = useState(0)
-  const [ready, setReady] = useState(false)
   const [changes, setChanges] = useState<'review' | 'close' | null>(null)
-  const [summary, setSummary] = useState<string[]>([])
 
   const workspaceId = useWorkspace((s) => s.meta?.id ?? '')
   const removeNode = useWorkspace((s) => s.removeNode)
   const agent = useRuntime((s) => s.agents[id])
   const focusRequest = useRuntime((s) => (s.focus?.nodeId === id ? s.focus.n : 0))
   const zoom = useViewportStore((s) => s.transform[2])
-  const mode = terminalMode(zoom)
   const { setCenter, getViewport, setViewport } = useReactFlow()
 
   // Fixed for the life of the node; read when the process starts.
@@ -75,7 +84,7 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
     const ptyId = crypto.randomUUID()
     const term = new Terminal({
       fontFamily: FONT,
-      fontSize: 14,
+      fontSize: FONT_SIZE,
       cursorBlink: true,
       macOptionIsMeta: true,
       scrollback: 5000,
@@ -106,10 +115,9 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
       if (disposed) return
       term.open(host)
       fit.fit()
+      scaleMouse(term)
       resize.observe(host)
       termRef.current = term
-      fitRef.current = fit
-      setReady(true)
       try {
         const { launch, name, role, isolated } = launchRef.current
         const size = { cols: term.cols, rows: term.rows }
@@ -133,45 +141,13 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
       offExit()
       window.orq.pty.kill(ptyId)
       termRef.current = null
-      fitRef.current = null
-      setReady(false)
       term.dispose()
     }
   }, [generation, workspaceId, id])
 
-  // WebGL contexts are scarce: only a visible terminal holds one.
-  useEffect(() => {
-    const term = termRef.current
-    if (!ready || !term || mode === 'summary') return
-    let webgl: WebglAddon | null = new WebglAddon()
-    try {
-      term.loadAddon(webgl)
-    } catch {
-      webgl = null
-      return
-    }
-    // On context loss xterm falls back to its DOM renderer.
-    const lost = webgl.onContextLoss(() => {
-      webgl?.dispose()
-      webgl = null
-    })
-    return () => {
-      lost.dispose()
-      webgl?.dispose()
-    }
-  }, [ready, mode])
-
-  useEffect(() => {
-    const term = termRef.current
-    if (!ready || !term || mode !== 'summary') return
-    setSummary(tailLines(term, SUMMARY_LINES))
-    const timer = setInterval(() => setSummary(tailLines(term, SUMMARY_LINES)), 1000)
-    return () => clearInterval(timer)
-  }, [ready, mode])
-
   /**
    * Brings the canvas to this terminal at 100%. The keyboard is handed over right away,
-   * so nothing typed during the move is lost; only the mouse needs 100%.
+   * so nothing typed during the move is lost.
    */
   const focusTerminal = useCallback(async () => {
     termRef.current?.focus()
@@ -196,7 +172,9 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
     setGeneration((g) => g + 1)
   }
 
-  const interactive = mode === 'interactive'
+  // Away from 100% the first click picks the terminal, so the wheel can still zoom over the others.
+  const readable = isReadableZoom(zoom)
+  const usable = isInteractiveZoom(zoom) || (readable && selected)
   const isClaude = data.launch.adapter === 'claude'
   // The hooks know what Claude is doing; a shell is just running or not.
   const status: TerminalStatus =
@@ -232,7 +210,6 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
       closeLabel="Encerrar terminal"
       confirmClose={status === 'exited' ? null : `Encerrar ${data.name}? O processo será finalizado.`}
       onClose={() => removeNode(id)}
-      onResizeEnd={() => fitRef.current?.fit()}
     >
       {changes && (
         <ChangesDialog
@@ -245,29 +222,27 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
         />
       )}
       <div className="absolute inset-0 bg-black">
-        {/* xterm measures this element, so the spacing lives in the insets, never as padding. */}
+        {/* xterm measures this element, so the spacing lives in the insets, never as padding. It is
+            drawn once, as text, and only scaled by the canvas: zooming never changes its content. */}
         <div
           ref={hostRef}
-          className={`terminal-host nodrag absolute inset-x-2.5 inset-y-2 overflow-hidden ${interactive ? 'nowheel nopan' : 'pointer-events-none'} ${
-            // Opacity, not visibility: a hidden element cannot take focus.
-            mode === 'summary' ? 'opacity-0' : ''
-          }`}
+          className={`terminal-host nodrag absolute inset-x-2.5 inset-y-2 overflow-hidden ${usable ? 'nowheel nopan' : 'pointer-events-none'}`}
         />
       </div>
 
-      {mode === 'summary' && (
-        <div data-testid="terminal-summary" className="absolute inset-0 flex flex-col justify-end gap-1 bg-black p-4 font-mono text-[13px] leading-snug text-muted">
-          {summary.length ? summary.map((line, i) => <div key={i} className="truncate">{line}</div>) : <div className="text-faint">Sem saída ainda.</div>}
-        </div>
-      )}
-
-      {!interactive && (
+      {!usable && (
         <button
           type="button"
-          className="nodrag absolute inset-0 flex items-end justify-center pb-4 opacity-0 transition-opacity duration-200 hover:opacity-100 focus-visible:opacity-100"
-          onClick={() => void focusTerminal()}
+          className="group absolute inset-0 flex cursor-text items-end justify-center pb-4"
+          aria-label={`Usar ${data.name}`}
+          onClick={() => (readable ? termRef.current?.focus() : void focusTerminal())}
         >
-          <span className="btn-primary">Abrir em 100%</span>
+          {/* Too small to read: a click goes there instead. */}
+          {!readable && (
+            <span className="btn-primary opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
+              Abrir em 100%
+            </span>
+          )}
         </button>
       )}
 

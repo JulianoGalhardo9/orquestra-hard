@@ -90,6 +90,8 @@
 }
 .terminal-host .xterm-viewport {
   background-color: transparent !important;
+  /* Its native scrollbar is unused and would peek out below the real one. */
+  scrollbar-width: none;
 }
 
 /* React Flow ships its own node chrome; ours lives in the node component. */
@@ -367,4 +369,10 @@
 .diff-deleted {
   color: rgb(240 160 160);
   background: rgb(224 82 82 / 0.12);
+}
+
+/* The start screen sits on the same dotted ground as the canvas. */
+.home-dots {
+  background-image: radial-gradient(rgb(var(--fg) / 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
 }

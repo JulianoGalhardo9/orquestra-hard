@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { launch, sandbox } from './helpers'
@@ -24,6 +24,17 @@ test('an isolated terminal works in its own copy, and its changes come only when
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-qm', 'first')
 
   const { app, page } = await launch(home, project)
+  /** The shell may be slow to start, so wait for its file in the copy rather than for a time. */
+  const written = (name: string) =>
+    expect
+      .poll(
+        async () => {
+          const all = await readdir(join(home, 'worktrees'), { recursive: true })
+          return all.some((path) => path.endsWith(name))
+        },
+        { timeout: 25_000 },
+      )
+      .toBe(true)
   try {
     await page.getByRole('button', { name: 'Novo terminal' }).click()
     await page.getByText(/^Terminal padrão$/).click()
@@ -38,7 +49,7 @@ test('an isolated terminal works in its own copy, and its changes come only when
     const to = process.platform === 'win32' ? '| Set-Content -Encoding ascii' : '>'
     await page.keyboard.type(`echo agente ${to} a.txt; echo novo ${to} b.txt`)
     await page.keyboard.press('Enter')
-    await page.waitForTimeout(1500)
+    await written('b.txt')
     expect(await readFile(join(project, 'a.txt'), 'utf8')).toContain('original')
 
     await page.getByRole('button', { name: 'Mudanças' }).click()
@@ -51,18 +62,44 @@ test('an isolated terminal works in its own copy, and its changes come only when
     expect(existsSync(join(project, 'b.txt'))).toBe(true)
     await page.getByRole('button', { name: 'Fechar', exact: true }).click()
 
+    // A helper left behind in the folder, like an MCP server, must not stop the closing.
+    await writeFile(
+      join(home, 'helper.cjs'),
+      `require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore', detached: true, windowsHide: true }).unref()`,
+    )
+    await page.locator('.xterm-screen').click()
+    await page.keyboard.type(`node "${join(home, 'helper.cjs')}"`)
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(1000)
+
     // Closing with something pending lists it and asks.
     await page.locator('.xterm-screen').click()
     await page.keyboard.type('echo mais > c.txt')
     await page.keyboard.press('Enter')
-    await page.waitForTimeout(1500)
+    await written('c.txt')
     await page.getByRole('button', { name: 'Encerrar terminal' }).click()
     await expect(files).toContainText('c.txt', { timeout: 15_000 })
     await page.getByRole('button', { name: 'Descartar', exact: true }).click()
     await page.getByRole('button', { name: 'Descartar e encerrar' }).click()
     await expect(page.locator('.react-flow__node-terminal')).toHaveCount(0, { timeout: 20_000 })
     expect(existsSync(join(project, 'c.txt'))).toBe(false)
-    expect(git('worktree', 'list').split('\n')).toHaveLength(1)
+    await expect.poll(() => git('worktree', 'list').split('\n').length, { timeout: 10_000 }).toBe(1)
+
+    // With nothing pending one click right after the X is enough, and it is quick.
+    await page.getByRole('button', { name: 'Novo terminal' }).click()
+    await page.getByText(/^Terminal padrão$/).click()
+    await page.getByLabel('Trabalhar numa cópia separada').check()
+    await page.getByRole('button', { name: 'Criar terminal' }).click()
+    await expect(page.getByText('Em execução')).toBeVisible({ timeout: 20_000 })
+    await page.waitForTimeout(1500)
+    const start = Date.now()
+    await page.getByRole('button', { name: 'Encerrar terminal' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Encerrar terminal' }).click()
+    const clicked = Date.now() - start
+    await page.screenshot({ path: 'test-results/isolated-closing.png' })
+    await expect(page.locator('.react-flow__node-terminal')).toHaveCount(0, { timeout: 20_000 })
+    console.log(`button after ${clicked} ms, closed after ${Date.now() - start} ms`)
+    expect(clicked).toBeLessThan(1000)
   } finally {
     await app.close()
   }

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { AgentStatus, Transit } from './agents'
+import type { AgentStatus, SpawnRequest, Transit } from './agents'
 import { ROLE_IDS } from './roles'
 import { launchSchema, noteBodySchema, noteIdSchema, type Adapter, type Launch, type Workspace, type WorkspaceSummary } from './workspace'
 
@@ -25,6 +25,8 @@ export const ptyResizeSchema = z.object({ id: ptyId, cols: cells, rows: cells })
 export const ptyKillSchema = z.object({ id: ptyId })
 
 export const busPauseSchema = z.object({ paused: z.boolean() })
+/** `nodeId` is the agent the user approved, already on the canvas; null refuses. */
+export const spawnDecideSchema = z.object({ id: noteIdSchema, nodeId: noteIdSchema.nullable() })
 export const filesListSchema = z.object({ workspaceId, path: z.string().max(4096) })
 export const worktreeSchema = z.object({ workspaceId, nodeId: noteIdSchema })
 /** `tree` is the git tree the user looked at; empty when the copy never existed. */
@@ -123,6 +125,9 @@ export interface OrqApi {
     /** Holds every delivery until resumed. */
     pause(paused: boolean): void
     onStatus(listener: (status: AgentStatus) => void): () => void
+    /** Every request waiting for the user, sent whole on each change. */
+    onSpawnRequests(listener: (requests: SpawnRequest[]) => void): () => void
+    decideSpawn(id: string, nodeId: string | null): void
     onTransit(listener: (transit: Transit) => void): () => void
   }
 }

@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import {
   busPauseSchema,
   filesListSchema,
@@ -10,9 +10,11 @@ import {
   ptyKillSchema,
   ptyResizeSchema,
   ptyWriteSchema,
+  spawnDecideSchema,
   workspaceOpenSchema,
   worktreeActionSchema,
   worktreeSchema,
+  type WorktreeAction,
 } from '@shared/ipc'
 import { workspaceSchema, type Workspace } from '@shared/workspace'
 import { claudeLaunch } from './agents/claude'
@@ -61,6 +63,7 @@ const router = new Router({
   log: (workspaceId, entry) => void store.logMessage(workspaceId, entry).catch(() => {}),
   status: (status) => send(IPC.agentStatus, status),
   transit: (transit) => send(IPC.transit, transit),
+  spawnRequests: (requests) => send(IPC.spawnRequests, requests),
   readNote: (workspaceId, noteId) => store.readNote(workspaceId, noteId),
   writeNote: async (workspaceId, noteId, body) => {
     await store.writeNote(workspaceId, noteId, body)
@@ -104,6 +107,20 @@ function openedPath(workspaceId: string): string {
 function initialFolder(): string | null {
   const arg = process.argv.find((a) => a.startsWith('--workspace='))
   return arg ? arg.slice('--workspace='.length) : null
+}
+
+/** Copies being deleted. The window does not wait for them, but quitting does. */
+const removals = new Set<Promise<void>>()
+
+async function removeCopy({ workspaceId, nodeId, tree }: WorktreeAction): Promise<void> {
+  const project = openedPath(workspaceId)
+  // The whole process tree at once: helpers of the agent would keep the folder in use.
+  await ptys.kill(nodePtys.get(nodeId) ?? '', { force: true })
+  nodePtys.delete(nodeId)
+  await worktrees.check(workspaceId, nodeId, tree).catch((error: unknown) => {
+    throw new Error(`A cópia foi mantida em ${worktrees.dir(workspaceId, nodeId)}.`, { cause: error })
+  })
+  await worktrees.remove(project, workspaceId, nodeId)
 }
 
 function registerIpc(): void {
@@ -196,18 +213,21 @@ function registerIpc(): void {
     openedPath(workspaceId)
     return worktrees.discard(workspaceId, nodeId, tree)
   })
-  ipcMain.handle(IPC.worktreeRemove, async (event, raw) => {
+  ipcMain.handle(IPC.worktreeRemove, (event, raw) => {
     guard(event)
-    const { workspaceId, nodeId, tree } = worktreeActionSchema.parse(raw)
-    const project = openedPath(workspaceId)
-    await ptys.kill(nodePtys.get(nodeId) ?? '')
-    await worktrees.remove(project, workspaceId, nodeId, tree)
-    nodePtys.delete(nodeId)
+    const removal = removeCopy(worktreeActionSchema.parse(raw))
+    removals.add(removal)
+    return removal.finally(() => removals.delete(removal))
   })
 
   ipcMain.on(IPC.busPause, (event, raw) => {
     const input = busPauseSchema.safeParse(raw)
     if (fromMainWindow(event) && input.success) router.setPaused(input.data.paused)
+  })
+
+  ipcMain.on(IPC.spawnDecide, (event, raw) => {
+    const input = spawnDecideSchema.safeParse(raw)
+    if (fromMainWindow(event) && input.success) router.decide(input.data.id, input.data.nodeId)
   })
 
   ipcMain.handle(IPC.workspaceList, (event) => {
@@ -313,7 +333,7 @@ app.on('before-quit', (event) => {
   if (quitting) return
   event.preventDefault()
   quitting = true
-  void ptys.killAll().finally(() => app.quit())
+  void Promise.allSettled([ptys.killAll(), ...removals]).finally(() => app.quit())
 })
 
 app.on('window-all-closed', () => app.quit())
@@ -323,6 +343,10 @@ void app.whenReady().then(async () => {
   const home = orqHome()
   const { address } = await startBus(home, onBusRequest)
   orchestra = { address, bin: await installShims(home), settings: await writeHookSettings(home) }
+  // The default menu has hidden shortcuts that zoom the whole window or reload it, which would
+  // close every terminal. macOS keeps it: copy and paste depend on it there.
+  if (!isMac) Menu.setApplicationMenu(null)
   registerIpc()
+  void worktrees.sweep()
   createWindow()
 })

@@ -94,16 +94,22 @@ export class PtyManager {
   }
 
   /** Asks the whole process tree to close, then force-kills whatever is left after the grace period. */
-  kill(id: string): Promise<void> {
+  kill(id: string, { force = false } = {}): Promise<void> {
     const session = this.sessions.get(id)
     if (!session) return Promise.resolve()
-    return (session.closing ??= this.close(session))
+    return (session.closing ??= this.close(session, force))
   }
 
-  private async close({ proc, exited }: Session): Promise<void> {
+  private async close({ proc, exited }: Session, force: boolean): Promise<void> {
+    // First, while the parent is alive: afterwards its children can no longer be found.
+    if (force) {
+      await forceKillTree(proc.pid)
+      const gone = await Promise.race([exited.then(() => true), new Promise<false>((r) => setTimeout(() => r(false), 1000))])
+      if (gone) return
+    }
     hangUpTree(proc.pid, () => proc.kill())
     const timeout = new Promise<'timeout'>((resolve) => setTimeout(() => resolve('timeout'), KILL_GRACE_MS))
-    if ((await Promise.race([exited, timeout])) === 'timeout') forceKillTree(proc.pid)
+    if ((await Promise.race([exited, timeout])) === 'timeout') await forceKillTree(proc.pid)
   }
 
   async killAll(): Promise<void> {

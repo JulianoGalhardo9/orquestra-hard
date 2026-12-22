@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { launch, sandbox } from './helpers'
+import { launch, sandbox, useTerminal } from './helpers'
 
 /**
  * Uses the real `claude` and spends tokens, so it only runs on request: ORQ_E2E_CLAUDE=1.
@@ -43,10 +43,7 @@ test('a message reaches a real Claude, whose state follows its hooks', async () 
     await expect(page.locator('.react-flow__edge')).toHaveCount(1)
 
     const send = async (message: string) => {
-      await shell.hover()
-      await shell.getByRole('button', { name: 'Abrir em 100%' }).click()
-      await page.waitForTimeout(600)
-      await shell.locator('.xterm-screen').click()
+      await useTerminal(page, 'Terminal 1')
       await page.keyboard.type(`orq send "Claude 1" "${message}"`)
       await page.keyboard.press('Enter')
     }

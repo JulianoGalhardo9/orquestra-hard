@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChangedFile, WorktreeChanges } from '@shared/ipc'
 import { errorMessage } from '@/lib/errors'
+import { useWorkspace } from '@/store/workspace'
 
 const STATUS: Record<ChangedFile['status'], string> = { added: 'novo', modified: 'alterado', deleted: 'apagado' }
 
@@ -30,20 +31,41 @@ export function ChangesDialog({ workspaceId, nodeId, name, closing, onClose, onR
   const [changes, setChanges] = useState<WorktreeChanges | null>(null)
   const [busy, setBusy] = useState(true)
   const [message, setMessage] = useState('')
+  /** The copy could not be read or deleted: closing must still be possible. */
+  const [failed, setFailed] = useState(false)
+  /** The user chose to close before the reading ended: it goes on once nothing is found pending. */
+  const leavingRef = useRef(false)
+  const [closingNow, setClosingNow] = useState(false)
   const [discarding, setDiscarding] = useState(false)
 
   const refresh = useCallback(
     () =>
       window.orq.worktree
         .changes(workspaceId, nodeId)
-        .then(setChanges, (e) => setMessage(errorMessage(e, 'Não foi possível ler as mudanças.')))
+        .then(
+          (found) => {
+            setChanges(found)
+            return found
+          },
+          (e) => {
+          setFailed(true)
+          setMessage(errorMessage(e, 'Não foi possível ler as mudanças.'))
+            return null
+          },
+        )
         .finally(() => setBusy(false)),
     [workspaceId, nodeId],
   )
 
+  const removeRef = useRef<(tree: string) => void>(() => {})
   useEffect(() => {
     ref.current?.showModal()
-    void refresh()
+    void refresh().then((found) => {
+      if (!leavingRef.current) return
+      leavingRef.current = false
+      if (found && !found.files.length) removeRef.current(found.tree)
+      else setClosingNow(false)
+    })
   }, [refresh])
 
   const act = async (action: (tree: string) => Promise<void>, done: string) => {
@@ -55,6 +77,7 @@ export function ChangesDialog({ workspaceId, nodeId, name, closing, onClose, onR
       await action(changes.tree)
       setMessage(done)
     } catch (error) {
+      setFailed(true)
       setMessage(errorMessage(error, 'Não foi possível concluir.'))
     }
     await refresh()
@@ -63,11 +86,24 @@ export function ChangesDialog({ workspaceId, nodeId, name, closing, onClose, onR
   const target = (tree: string) => ({ workspaceId, nodeId, tree })
   const bring = () => act((tree) => window.orq.worktree.bring(target(tree)), 'Mudanças trazidas para o projeto, sem commit.')
   const discard = () => act((tree) => window.orq.worktree.discard(target(tree)), 'Mudanças descartadas.')
-  const remove = () =>
-    act(async (tree) => {
-      await window.orq.worktree.remove(target(tree))
-      onRemoved()
-    }, '')
+  // The terminal goes at once; the main process closes the agent and deletes the copy behind it.
+  const remove = (tree: string) => {
+    window.orq.worktree.remove(target(tree)).catch((error) =>
+      useWorkspace.setState({ notice: `${name} foi encerrado. ${errorMessage(error, 'Não foi possível apagar a cópia dele.')}` }),
+    )
+    onRemoved()
+  }
+
+  // Reading the copy takes a moment, so the choice to close never waits for it.
+  const leave = () => {
+    if (changes) return remove(changes.tree)
+    leavingRef.current = true
+    setClosingNow(true)
+  }
+
+  useEffect(() => {
+    removeRef.current = remove
+  })
 
   const files = changes?.files ?? []
   const pending = files.length > 0
@@ -125,7 +161,15 @@ export function ChangesDialog({ workspaceId, nodeId, name, closing, onClose, onR
           </div>
         ) : (
           <p className="grid flex-1 place-items-center text-ui text-muted">
-            {changes ? 'Nenhuma mudança pendente.' : busy ? 'Lendo as mudanças…' : ''}
+            {closingNow
+              ? 'Encerrando…'
+              : changes
+                ? 'Nenhuma mudança pendente.'
+                : busy
+                  ? closing
+                    ? 'Conferindo se há mudanças pendentes. Você já pode encerrar: se houver alguma, ela aparece aqui antes.'
+                    : 'Lendo as mudanças…'
+                  : ''}
           </p>
         )}
 
@@ -139,7 +183,7 @@ export function ChangesDialog({ workspaceId, nodeId, name, closing, onClose, onR
             {discarding ? 'Voltar' : closing ? 'Cancelar' : 'Fechar'}
           </button>
           {discarding ? (
-            <button type="button" className="btn-primary" disabled={busy} onClick={() => void (closing ? remove() : discard())}>
+            <button type="button" className="btn-primary" disabled={busy} onClick={() => (closing ? leave() : void discard())}>
               {closing ? 'Descartar e encerrar' : 'Descartar mudanças'}
             </button>
           ) : (
@@ -154,8 +198,13 @@ export function ChangesDialog({ workspaceId, nodeId, name, closing, onClose, onR
                   </button>
                 </>
               )}
-              {closing && changes && !pending && (
-                <button type="button" className="btn-primary" disabled={busy} onClick={() => void remove()}>
+              {closing && failed && (
+                <button type="button" className="btn-secondary" disabled={busy} onClick={onRemoved}>
+                  Encerrar e manter a cópia
+                </button>
+              )}
+              {closing && !pending && !(failed && !changes) && (
+                <button type="button" className="btn-primary" disabled={closingNow} autoFocus onClick={leave}>
                   Encerrar terminal
                 </button>
               )}

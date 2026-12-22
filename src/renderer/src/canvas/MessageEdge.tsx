@@ -9,7 +9,7 @@ import { useRope } from './useRope'
 export function MessageEdge(props: EdgeProps<CanvasEdge>) {
   const { id, source, target, selected, sourceX, sourceY, targetX, targetY } = props
   const stacked = props.sourcePosition === Position.Top || props.sourcePosition === Position.Bottom
-  const { path, middle } = useRope(sourceX, sourceY, targetX, targetY, stacked)
+  const { path, middle } = useRope(sourceX, sourceY, targetX, targetY, stacked, props.data?.course)
   const transit = useRuntime((s) =>
     s.transits.findLast((t) => (t.from === source && t.to === target) || (t.from === target && t.to === source)),
   )

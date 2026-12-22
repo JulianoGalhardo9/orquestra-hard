@@ -8,7 +8,8 @@ Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada f
 - **Fase 2, orquestra**: concluída. Dois Claudes reais trocaram três `ask`/`reply` no Windows (visto no `messages.jsonl`).
 - **Fase 3, Windows**: concluída. App em pasta, ícone, e nenhum processo sobra ao fechar.
 - **Fase 4, isolamento**: concluída no Windows com terminal comum; falta ver um Claude trabalhando na cópia.
-- **Próximo passo**: Fase 5 (apresentar o plano antes).
+- **Fase 5, expansão**: em andamento. Prontos: Líder cria agentes com aprovação e o resumo de ausência. Faltam os adaptadores Codex e Gemini, que dependem de instalar essas CLIs para testar.
+- **Próximo passo**: ver um Líder real pedir um agente e receber a resposta dele.
 
 ## O que já funciona
 
@@ -23,15 +24,21 @@ Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada f
 
 - "Trabalhar numa cópia separada" ao criar um terminal: botão "Mudanças" mostra o diff, traz para o projeto sem commit ou descarta. Encerrar com algo pendente lista os arquivos e pede confirmação.
 
+- `orq create`: o Líder pede um agente, o pedido aparece no canto do canvas e o usuário cria ou recusa. Máximo de 4 por Líder.
+- Cordas contornam os cartões no caminho; o zoom só escala os terminais, sem redesenhar.
+- Tela de início animada (também pela marca, no canto) e tela de projetos com a miniatura de cada canvas. As duas abrem por cima, sem encerrar terminais.
+- "Enquanto você esteve fora": após 1 min ou mais em outra janela, mostra quem terminou, recebeu mensagem, fechou ou espera você.
+
 ## Verificado e não verificado
 
 | Item | macOS | Windows |
 |---|---|---|
 | `npm run check` | não rodado na Fase 2 | passa |
-| `npm run test:e2e` (12 testes) | não rodado na Fase 2 | passa |
+| `npm run test:e2e` (16 testes) | não rodado na Fase 2 | passa |
 | `orq` pelo PowerShell (nota e perda de acesso) | não testado | passa no teste do app |
 | Entrega de mensagem a um Claude real | não testado | visto em uso real |
 | Worktree: trazer, conflito, descartar, remover | não testado | passa com git real |
+| `orq create`: pedir, recusar, aprovar | não testado | passa com um shell no papel de Líder; não visto com Claude real |
 | Processos encerrados ao fechar o app | não testado | passa (terminal comum) |
 | `ask` e `reply` | só testes unitários | vistos em uso real |
 | Limite de saltos, pausa, hook `Interrupt` | só testes unitários | só testes unitários |

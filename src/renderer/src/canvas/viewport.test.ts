@@ -1,17 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { snapViewport, terminalMode } from './viewport'
+import { isInteractiveZoom, isReadableZoom, snapViewport } from './viewport'
 
-describe('terminalMode', () => {
+describe('zoom limits', () => {
   it('is interactive only at 100%', () => {
-    expect(terminalMode(1)).toBe('interactive')
-    expect(terminalMode(1.0004)).toBe('interactive')
-    expect(terminalMode(0.9)).toBe('preview')
-    expect(terminalMode(1.2)).toBe('preview')
+    expect([1, 1.0004, 0.9, 1.2].map(isInteractiveZoom)).toEqual([true, true, false, false])
   })
 
-  it('switches to summary when zoomed far out', () => {
-    expect(terminalMode(0.49)).toBe('summary')
-    expect(terminalMode(0.5)).toBe('preview')
+  it('is readable from half size up', () => {
+    expect([0.49, 0.5, 1.4].map(isReadableZoom)).toEqual([false, true, true])
   })
 })
 

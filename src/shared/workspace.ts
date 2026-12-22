@@ -28,6 +28,8 @@ export const terminalNodeSchema = z.object({
   role: z.enum(ROLE_IDS).optional(),
   /** Works in its own git worktree instead of the project folder. */
   isolated: z.boolean().optional(),
+  /** The Lead that asked for this agent; it counts towards that Lead's limit. */
+  createdBy: id.optional(),
 })
 
 export const noteNodeSchema = z.object({
@@ -62,13 +64,8 @@ export type WorkspaceNode = z.infer<typeof workspaceNodeSchema>
 export type WorkspaceEdge = z.infer<typeof edgeSchema>
 export type Workspace = z.infer<typeof workspaceSchema>
 
-/** What the welcome screen lists. */
-export interface WorkspaceSummary {
-  id: string
-  name: string
-  path: string
-  updatedAt: string
-}
+/** What the project lists show, including the canvas in miniature. */
+export type WorkspaceSummary = Pick<Workspace, 'id' | 'name' | 'path' | 'updatedAt' | 'nodes' | 'edges'>
 
 /**
  * Brings a workspace read from disk up to the current version.

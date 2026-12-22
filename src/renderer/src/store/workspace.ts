@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Connection, EdgeChangeset, NodeChangeset, Viewport, XYPosition } from '@xyflow/react'
+import type { SpawnRequest } from '@shared/agents'
 import type { RoleId } from '@shared/roles'
 import type { Adapter, Workspace } from '@shared/workspace'
 import {
@@ -8,6 +9,7 @@ import {
   DRAG_HANDLE,
   defaultName,
   freeSpot,
+  nameTaken,
   nextName,
   toFlowEdge,
   toFlowNode,
@@ -25,6 +27,8 @@ interface WorkspaceState {
   viewport: Viewport
   /** Last save failure, shown until the next save works. */
   saveError: string | null
+  /** Something that ended badly after the user moved on; stays until dismissed. */
+  notice: string | null
   load(workspace: Workspace): void
   close(): void
   applyNodeChanges(changes: NodeChangeset<CanvasNode>): void
@@ -33,6 +37,8 @@ interface WorkspaceState {
   connect(connection: Connection): void
   removeEdge(id: string): void
   addTerminal(adapter: Adapter, center: XYPosition, name?: string, role?: RoleId, isolated?: boolean): string
+  /** Creates the agent a Lead asked for, beside it and already connected. */
+  addRequested(request: SpawnRequest, isolated: boolean): string | null
   addNote(center: XYPosition): string
   removeNode(id: string): void
 }
@@ -52,6 +58,7 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
   edges: [],
   viewport: { x: 0, y: 0, zoom: 1 },
   saveError: null,
+  notice: null,
 
   load: (workspace) =>
     set({
@@ -81,6 +88,35 @@ export const useWorkspace = create<WorkspaceState>()((set, get) => ({
       data: { name, role, isolated, launch: adapter === 'claude' ? { adapter, sessionId: crypto.randomUUID() } : { adapter } },
     }
     set({ nodes: withNew(nodes, node) })
+    return id
+  },
+
+  addRequested: ({ from, role, name }, isolated) => {
+    const { nodes, edges } = get()
+    const lead = nodes.find((n) => n.id === from)
+    if (!lead) return null
+    const id = newId()
+    const center = {
+      x: lead.position.x + (lead.width ?? 0) / 2,
+      y: lead.position.y + (lead.height ?? 0) / 2,
+    }
+    const node: CanvasNode = {
+      id,
+      type: 'terminal',
+      position: freeSpot(nodes, TERMINAL_SIZE, center),
+      ...TERMINAL_SIZE,
+      dragHandle: DRAG_HANDLE,
+      data: {
+        name: name && !nameTaken(name, nodes) ? name : defaultName('claude', nodes, role),
+        role,
+        isolated: isolated || undefined,
+        createdBy: from,
+        launch: { adapter: 'claude', sessionId: crypto.randomUUID() },
+      },
+    }
+    // Not selected: the user keeps working where they are.
+    set({ nodes: [...nodes, node], edges: [...edges, toFlowEdge({ id: newId(), source: from, target: id })] })
+    flushSave()
     return id
   },
 

@@ -80,6 +80,7 @@ Persistência em `~/.orquestra/workspaces/<id>/`: `workspace.json` (com campo `v
    - `orq ask <nome> "<pergunta>"`: envia e espera a resposta, com timeout
    - `orq reply <id> "<resposta>"`
    - `orq note read|write <nome>`
+   - `orq create <papel> "<tarefa>"`: só o Líder, até 4 agentes; cada um só nasce com o ok do usuário no canvas
 3. O bus valida token e conexão, grava a mensagem e a põe na fila do destino.
 4. A entrega acontece só com o destino ocioso: colar no PTY com bracketed paste e depois Enter. Nunca cole enquanto ele trabalha, mostra um pedido de permissão ou o usuário digita.
 5. O agente aprende o `orq` pelas instruções de início, junto com o papel.
@@ -137,7 +138,7 @@ Variáveis CSS em canais RGB, usadas como `rgb(var(--fg) / 0.1)`.
 ### Componentes
 
 - **Nó**: `surface`, borda `line`, raio 12px. Cabeçalho de 36px com papel, nome, estado e modelo. Selecionado: borda `fg`. Sem sombra pesada.
-- **Conexão**: 2px, corda que cai e balança até assentar (parada com `prefers-reduced-motion`), bolinha nas duas pontas, `fg / 0.6`. Com mensagem em trânsito: tracejado animado na cor do remetente e um pulso de 6px com brilho.
+- **Conexão**: 2px, corda que cai e balança até assentar (parada com `prefers-reduced-motion`), contorna os cartões no caminho em vez de passar por trás, bolinha nas duas pontas, `fg / 0.6`. Com mensagem em trânsito: tracejado animado na cor do remetente e um pulso de 6px com brilho.
 - **Pontilhado**: passo 24px, raio 1px, `fg / 0.08`.
 - **Estado**: `needs-you` usa o `StatusDot` laranja pulsante; `working`, ponto na cor do papel; `idle`, ponto `faint`; `exited`, anel vazio.
 - **Botões**: pílula. Primário `fg` sobre `bg`; secundário com borda `line-strong`. Altura de 32px.
@@ -148,7 +149,7 @@ Variáveis CSS em canais RGB, usadas como `rgb(var(--fg) / 0.1)`.
 
 - Curvas: saída `[0.16, 1, 0.3, 1]`, simétrica `[0.76, 0, 0.24, 1]`. Mola de UI: stiffness 400, damping 32.
 - Interação em 0,2s; entrada de painel ou nó em até 0,4s. As durações longas do portfólio não servem para uma ferramenta.
-- Movimento comunica mudança de estado. Nada se move com o app parado, exceto `needs-you`.
+- Movimento comunica mudança de estado. Nada se move com o app parado, exceto `needs-you` e a tela de início, que tem uma demonstração animada.
 - Respeite `prefers-reduced-motion`.
 - Não traga do portfólio: cursor customizado, preloader, Lenis, efeito magnético, GSAP.
 
@@ -158,8 +159,8 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 
 ## Armadilhas conhecidas
 
-- **xterm com zoom**: a escala CSS do canvas desalinha mouse e seleção e borra o texto. Interação só em zoom 100%; clicar num terminal leva o canvas a ele em 100%. Em zoom baixo, mostre um resumo do nó no lugar do terminal.
-- **WebGL**: o Chromium limita contextos simultâneos. Ative o addon só nos terminais visíveis e trate a perda de contexto.
+- **xterm com zoom**: o terminal é desenhado uma vez, como texto (renderizador DOM), e o canvas só o escala: nítido e sem redesenho. O xterm mede o mouse em pixels da tela, então `scaleMouse` corrige a posição.
+- **WebGL**: não use o addon do xterm. Ele desenha um bitmap, que borra e pula quando o canvas muda de zoom.
 - **node-pty** é módulo nativo: recompile para a versão do Electron e deixe fora do asar.
 - **PATH**: no macOS, um `.app` aberto pelo Finder não herda o PATH do shell. Resolva pelo shell de login ao iniciar. No Windows não é preciso.
 - **Teclado e scroll**: com o terminal em foco, teclas e scroll são dele. Atalhos do app usam `⌘` no macOS e `Ctrl` no Windows (`src/renderer/src/lib/keys.ts`).

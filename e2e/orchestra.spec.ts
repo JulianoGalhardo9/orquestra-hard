@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { launch, sandbox } from './helpers'
+import { launch, sandbox, useTerminal } from './helpers'
 
 let app: ElectronApplication
 let page: Page
@@ -29,11 +29,7 @@ async function connect(from: string, to: string) {
 }
 
 async function run(command: string) {
-  await page.locator('.react-flow__node-terminal').hover()
-  const open = page.getByRole('button', { name: 'Abrir em 100%' })
-  if (await open.isVisible()) await open.click()
-  await page.waitForTimeout(500)
-  await page.locator('.react-flow__node-terminal .xterm-screen').click()
+  await useTerminal(page, 'Terminal 1')
   await page.keyboard.type(command)
   await page.keyboard.press('Enter')
 }
