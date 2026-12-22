@@ -11,9 +11,12 @@ export async function sandbox(): Promise<{ home: string; project: string }> {
   return { home: join(root, 'home'), project }
 }
 
+/** Set ORQ_E2E_APP to an installed or unpacked executable to test it instead of the build in out/. */
+const packaged = process.env.ORQ_E2E_APP
+
 export async function launch(home: string, project?: string): Promise<{ app: ElectronApplication; page: Page }> {
   const args = [
-    '.',
+    ...(packaged ? [] : ['.']),
     // Its own profile, never the one of the app the user has open.
     `--user-data-dir=${join(home, 'profile')}`,
     // A test window covered by another one must keep animating.
@@ -22,7 +25,7 @@ export async function launch(home: string, project?: string): Promise<{ app: Ele
     '--disable-background-timer-throttling',
     ...(project ? [`--workspace=${project}`] : []),
   ]
-  const app = await electron.launch({ args, env: { ...process.env, ORQ_HOME: home } })
+  const app = await electron.launch({ args, executablePath: packaged, env: { ...process.env, ORQ_HOME: home } })
   const page = await app.firstWindow()
   return { app, page }
 }

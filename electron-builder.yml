@@ -7,13 +7,13 @@ files:
   - out/**
   - package.json
 # node-pty is native: it loads from disk, outside the asar archive.
+# Its prebuilt binaries work with Electron (N-API), so no compiler is needed.
+npmRebuild: false
 asarUnpack:
   - node_modules/node-pty/**
 mac:
   target: dir
   category: public.app-category.developer-tools
+# No installer: the app runs straight from release/win-unpacked.
 win:
-  target: nsis
-nsis:
-  oneClick: false
-  allowToChangeInstallationDirectory: true
+  target: dir

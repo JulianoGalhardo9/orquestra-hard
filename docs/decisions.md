@@ -63,3 +63,11 @@ O tema, a fonte e o espaçamento do projeto atrapalhavam o desenho das CLIs. O x
 ## 2026-12-22: um só "Novo terminal", com escolha do que rodar
 
 A pedido do usuário, Codex e OpenCode entram antes da Fase 5, sem hooks nem retomada. Como não informam estado, enviam mensagens pelo `orq` mas não recebem.
+
+## 2026-12-22: empacotar sem recompilar o node-pty
+
+O electron-builder tentava recompilar o módulo e exigia o Visual Studio. Os binários prontos do node-pty usam N-API e funcionam no Electron, então `npmRebuild` fica desligado.
+
+## 2026-12-22: Windows sem instalador
+
+O app roda direto da pasta `release/win-unpacked`, a pedido do usuário. A pasta abre mais rápido que um `.exe` portátil único, que se extrai a cada abertura.

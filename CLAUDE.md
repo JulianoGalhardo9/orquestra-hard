@@ -35,7 +35,9 @@ Use npm. Confira a documentação da versão instalada antes de usar as APIs de 
 - `npm run dev`: app em desenvolvimento
 - `npm run check`: typecheck, lint e testes unitários (vitest)
 - `npm run test:e2e`: build e testes do app rodando (Playwright no Electron)
-- `npm run build`: gera o app do sistema atual (`.app` no macOS, instalador NSIS no Windows)
+- `ORQ_E2E_APP=<exe> npx playwright test`: os mesmos testes no app empacotado (`release/win-unpacked`)
+- `npm run build`: gera o app do sistema atual (`.app` no macOS, pasta `release/win-unpacked` no Windows, sem instalador)
+- `npx electron scripts/icon.cjs`: gera `resources/icon.png` a partir do `icon.svg`
 
 ## Arquitetura
 
@@ -174,7 +176,7 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - [x] **Fase 0, prova técnica**: Electron abre, tokens aplicados e um terminal com `claude` utilizável dentro do canvas com pan e zoom. Se o zoom não ficar bom, reavalie antes de seguir.
 - [x] **Fase 1, canvas**: vários terminais, notas em markdown, mover, redimensionar, salvar e reabrir com as sessões retomadas.
 - [ ] **Fase 2, orquestra**: `orq`, bus, conexões, papéis, estados por hooks, pulso na linha, "Pausar tudo" e `⌘J` (`Ctrl+J` no Windows) para ir ao próximo agente que precisa de mim. **Aqui fecha o MVP.**
-- [ ] **Fase 3, Windows**: instalador NSIS, bus em named pipe, barra de janela e teste completo numa máquina Windows. O código já nasce pronto para os dois sistemas; esta fase valida e empacota.
+- [ ] **Fase 3, Windows**: app local em pasta (sem instalador), ícone, bus em named pipe, barra de janela e teste completo numa máquina Windows. O código já nasce pronto para os dois sistemas; esta fase valida e empacota.
 - [ ] **Fase 4, isolamento**: um worktree por agente, ver diff, trazer mudanças ou descartar.
 - [ ] **Fase 5, expansão**: Líder cria agentes pelo `orq` (com limite), adaptadores Codex e Gemini, resumo do que aconteceu enquanto estive fora.
 

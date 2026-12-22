@@ -28,7 +28,8 @@ Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada f
 | `orq` pelo PowerShell (nota e perda de acesso) | não testado | passa no teste do app |
 | Entrega de mensagem a um Claude real | não testado | não testado |
 | `ask`, `reply`, limite de saltos, pausa | só testes unitários | só testes unitários |
-| `npm run build` | não rodado | não rodado |
+| `npm run build` | não rodado | gera a pasta `release/win-unpacked`, sem instalador |
+| Testes do app no app empacotado | não rodado | passa |
 
 ## Fechar a Fase 2
 

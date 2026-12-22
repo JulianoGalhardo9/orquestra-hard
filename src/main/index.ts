@@ -223,6 +223,8 @@ function registerIpc(): void {
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
+    // Packaged, the icon comes from the executable itself.
+    icon: app.isPackaged ? undefined : join(__dirname, '../../resources/icon.png'),
     width: 1440,
     height: 900,
     minWidth: 800,
