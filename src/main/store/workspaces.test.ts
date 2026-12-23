@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -47,5 +47,12 @@ describe('WorkspaceStore', () => {
 
   it('refuses to open a file as a project', async () => {
     await expect(store.openFolder(join(project, 'missing'))).rejects.toThrow()
+  })
+
+  it('never lets the file on disk point a folder somewhere else', async () => {
+    const ws = await store.openFolder(project)
+    const file = join(root, 'home', 'workspaces', ws.id, 'workspace.json')
+    await writeFile(file, JSON.stringify({ ...ws, id: 'other', path: join(root, 'elsewhere') }))
+    expect(await store.openFolder(project)).toMatchObject({ id: ws.id, path: project })
   })
 })

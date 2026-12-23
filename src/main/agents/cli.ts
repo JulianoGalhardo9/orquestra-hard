@@ -1,4 +1,4 @@
-import { findExecutable, runnable } from '../platform'
+import { AGENT_ENV, findExecutable, runnable } from '../platform'
 import type { LaunchCommand } from './types'
 
 /** CLIs that run as they are: no state hooks yet, so they are never pasted into. */
@@ -8,5 +8,5 @@ export async function cliLaunch(adapter: keyof typeof PLAIN_CLIS): Promise<Launc
   const name = PLAIN_CLIS[adapter]
   const file = await findExecutable(name)
   if (!file) throw new Error(`\`${name}\` não encontrado. Instale e confira se ele está no PATH.`)
-  return { ...runnable(file), label: name }
+  return { ...runnable(file), label: name, env: AGENT_ENV }
 }

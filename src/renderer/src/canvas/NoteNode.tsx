@@ -123,8 +123,11 @@ export function NoteNode({ id, data, selected }: NodeProps<NoteFlowNode>) {
             <Markdown
               remarkPlugins={[remarkGfm]}
               components={{
+                // Agents write notes: an image would reach a server just by being shown.
+                img: ({ alt }) => <span className="text-faint">[imagem: {alt || 'sem descrição'}]</span>,
                 a: ({ href, children }) => (
-                  <a href={href} target="_blank" rel="noreferrer">
+                  // The title tells where it really goes, whatever the text says.
+                  <a href={href} title={href} target="_blank" rel="noreferrer">
                     {children}
                   </a>
                 ),

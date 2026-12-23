@@ -79,7 +79,8 @@ export class WorkspaceStore {
     if (!(await stat(path)).isDirectory()) throw new Error('Não é uma pasta.')
     const id = workspaceIdFor(path)
     const existing = await this.get(id).catch(() => null)
-    if (existing) return existing
+    // The folder decides who the workspace is, never what the file on disk says.
+    if (existing) return { ...existing, id, path }
     const workspace: Workspace = {
       version: WORKSPACE_VERSION,
       id,

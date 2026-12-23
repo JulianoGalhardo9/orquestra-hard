@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { AgentStatus, SpawnRequest, Transit } from './agents'
 import { ROLE_IDS } from './roles'
-import { launchSchema, noteBodySchema, noteIdSchema, type Adapter, type Launch, type Workspace, type WorkspaceSummary } from './workspace'
+import { launchSchema, noteBodySchema, noteIdSchema, nodeNameSchema, type Adapter, type Launch, type Workspace, type WorkspaceSummary } from './workspace'
 
 export { IPC } from './channels'
 
@@ -16,7 +16,7 @@ export const ptyCreateSchema = z.object({
   workspaceId,
   nodeId: noteIdSchema,
   role: z.enum(ROLE_IDS).optional(),
-  name: z.string().min(1).max(80),
+  name: nodeNameSchema,
   launch: launchSchema,
   isolated: z.boolean().optional(),
 })

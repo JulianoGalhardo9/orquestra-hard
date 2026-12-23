@@ -1,5 +1,6 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { chmod } from 'node:fs/promises'
+import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import {
   busPauseSchema,
   filesListSchema,
@@ -17,6 +18,7 @@ import {
   type WorktreeAction,
 } from '@shared/ipc'
 import { workspaceSchema, type Workspace } from '@shared/workspace'
+import { APP_URL, registerAppScheme, serveApp } from './appProtocol'
 import { claudeLaunch } from './agents/claude'
 import { cliLaunch, PLAIN_CLIS } from './agents/cli'
 import { agentPrompt, stateFromHook, writeHookSettings } from './agents/orchestra'
@@ -26,10 +28,12 @@ import { startBus, type BusHandler } from './bus/server'
 import { installShims } from './bus/shims'
 import { resolveLoginPath } from './env'
 import { Worktrees } from './git/worktree'
-import { findExecutable, isMac } from './platform'
+import { findExecutable, isMac, isWindows } from './platform'
 import { PtyManager, type OrqEnv } from './pty/manager'
 import { listFolder } from './store/files'
 import { orqHome, WorkspaceStore } from './store/workspaces'
+
+registerAppScheme()
 
 let mainWindow: BrowserWindow | null = null
 
@@ -82,9 +86,9 @@ const onBusRequest: BusHandler = async (request, signal) => {
 /** Filled once at startup: where the bus listens and where `orq` lives. */
 let orchestra: { address: string; bin: string; settings: string }
 
-/** Only our own window may drive the main process. */
+/** Only the page of our own window may drive the main process, never a frame inside it. */
 function fromMainWindow(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
-  return mainWindow !== null && event.sender === mainWindow.webContents
+  return mainWindow !== null && event.sender === mainWindow.webContents && event.senderFrame === mainWindow.webContents.mainFrame
 }
 
 function guard(event: IpcMainInvokeEvent): void {
@@ -117,7 +121,7 @@ async function removeCopy({ workspaceId, nodeId, tree }: WorktreeAction): Promis
   // The whole process tree at once: helpers of the agent would keep the folder in use.
   await ptys.kill(nodePtys.get(nodeId) ?? '', { force: true })
   nodePtys.delete(nodeId)
-  await worktrees.check(workspaceId, nodeId, tree).catch((error: unknown) => {
+  await worktrees.check(project, workspaceId, nodeId, tree).catch((error: unknown) => {
     throw new Error(`A cópia foi mantida em ${worktrees.dir(workspaceId, nodeId)}.`, { cause: error })
   })
   await worktrees.remove(project, workspaceId, nodeId)
@@ -199,8 +203,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.worktreeChanges, (event, raw) => {
     guard(event)
     const { workspaceId, nodeId } = worktreeSchema.parse(raw)
-    openedPath(workspaceId)
-    return worktrees.changes(workspaceId, nodeId)
+    return worktrees.changes(openedPath(workspaceId), workspaceId, nodeId)
   })
   ipcMain.handle(IPC.worktreeBring, (event, raw) => {
     guard(event)
@@ -210,8 +213,7 @@ function registerIpc(): void {
   ipcMain.handle(IPC.worktreeDiscard, (event, raw) => {
     guard(event)
     const { workspaceId, nodeId, tree } = worktreeActionSchema.parse(raw)
-    openedPath(workspaceId)
-    return worktrees.discard(workspaceId, nodeId, tree)
+    return worktrees.discard(openedPath(workspaceId), workspaceId, nodeId, tree)
   })
   ipcMain.handle(IPC.worktreeRemove, (event, raw) => {
     guard(event)
@@ -307,10 +309,11 @@ function createWindow(): void {
 
   // The renderer never opens windows or navigates away; links go to the browser.
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) void shell.openExternal(url)
+    if (URL.canParse(url) && new URL(url).protocol === 'https:') void shell.openExternal(url)
     return { action: 'deny' }
   })
   mainWindow.webContents.on('will-navigate', (event) => event.preventDefault())
+  mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault())
 
   // A reload starts a fresh canvas, so the terminals of the old one must go.
   mainWindow.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
@@ -324,7 +327,7 @@ function createWindow(): void {
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     void mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
   } else {
-    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
+    void mainWindow.loadURL(APP_URL)
   }
 }
 
@@ -342,10 +345,16 @@ void app.whenReady().then(async () => {
   await resolveLoginPath()
   const home = orqHome()
   const { address } = await startBus(home, onBusRequest)
+  // Notes and messages are the user's only. Windows already keeps the profile folder private.
+  if (!isWindows) await chmod(home, 0o700)
   orchestra = { address, bin: await installShims(home), settings: await writeHookSettings(home) }
   // The default menu has hidden shortcuts that zoom the whole window or reload it, which would
   // close every terminal. macOS keeps it: copy and paste depend on it there.
   if (!isMac) Menu.setApplicationMenu(null)
+  serveApp(join(__dirname, '../renderer'))
+  // Camera, microphone, location, notifications: the window uses none of them.
+  session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false))
+  session.defaultSession.setPermissionCheckHandler(() => false)
   registerIpc()
   void worktrees.sweep()
   createWindow()

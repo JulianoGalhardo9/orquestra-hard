@@ -1,15 +1,23 @@
 import { execFile } from 'node:child_process'
 import { access, constants } from 'node:fs/promises'
 import { release, userInfo } from 'node:os'
-import { delimiter, join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 
 /** Everything that differs between macOS and Windows lives here. */
 export const isWindows = process.platform === 'win32'
 export const isMac = process.platform === 'darwin'
 
+/**
+ * A Windows tool by its full path. Windows looks for a bare name in the current folder first,
+ * where a project could have left its own `taskkill.exe`.
+ */
+export function systemTool(...path: string[]): string {
+  return join(process.env.SystemRoot || 'C:\\Windows', 'System32', ...path)
+}
+
 /** The user's shell: login shell on macOS, PowerShell on Windows. */
 export function defaultShell(): string {
-  if (isWindows) return 'powershell.exe'
+  if (isWindows) return systemTool('WindowsPowerShell', 'v1.0', 'powershell.exe')
   return process.env.SHELL || userInfo().shell || '/bin/zsh'
 }
 
@@ -31,7 +39,7 @@ export function hangUpTree(pid: number, close: () => void): void {
 export function forceKillTree(pid: number): Promise<void> {
   if (isWindows) {
     return new Promise((resolve) => {
-      execFile('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => resolve())
+      execFile(systemTool('taskkill.exe'), ['/PID', String(pid), '/T', '/F'], { windowsHide: true }, () => resolve())
     })
   }
   signalGroup(pid, 'SIGKILL')
@@ -60,10 +68,11 @@ export function runFile(file: string, args: string[], timeout: number): Promise<
 
 /**
  * Finds a program on the PATH, like `which`. On Windows it also tries each PATHEXT
- * extension (`claude.exe`, `claude.cmd`). Returns null when it is not installed.
+ * extension (`claude.exe`, `claude.cmd`). Relative entries are skipped: they would point inside
+ * the project. Returns null when it is not installed.
  */
 export async function findExecutable(name: string, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
-  const dirs = (env.PATH ?? env.Path ?? '').split(delimiter).filter(Boolean)
+  const dirs = (env.PATH ?? env.Path ?? '').split(delimiter).filter((dir) => isAbsolute(dir))
   const exts = isWindows ? (env.PATHEXT ?? '.EXE;.CMD;.BAT').split(';').filter(Boolean) : ['']
   for (const dir of dirs) {
     for (const ext of exts) {
@@ -102,9 +111,12 @@ export function orqShims(): { name: string; content: string }[] {
 
 /** npm installs CLIs as `.cmd` files on Windows, which only `cmd.exe` can start. */
 export function runnable(file: string): { file: string; args: string[] } {
-  if (isWindows && /\.(cmd|bat)$/i.test(file)) return { file: 'cmd.exe', args: ['/d', '/c', file] }
+  if (isWindows && /\.(cmd|bat)$/i.test(file)) return { file: systemTool('cmd.exe'), args: ['/d', '/c', file] }
   return { file, args: [] }
 }
+
+/** Keeps `cmd.exe`, which runs npm's launchers, from taking a `node.exe` left in the project. */
+export const AGENT_ENV: Record<string, string> = isWindows ? { NoDefaultCurrentDirectoryInExePath: '1' } : {}
 
 /** The Windows build, which xterm needs to agree with ConPTY about wrapped lines. */
 export function windowsBuild(): number | undefined {

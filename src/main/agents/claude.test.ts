@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { claudeArgs, hasClaudeSession, isInheritedClaudeSessionVar } from './claude'
+import { claudeArgs, claudeExecutable, hasClaudeSession, isInheritedClaudeSessionVar } from './claude'
 
 const id = '6f1c2b8e-3d4a-4f5b-9c6d-7e8f9a0b1c2d'
 let config: string
@@ -26,6 +26,18 @@ describe('claude adapter', () => {
   it('builds argument lists, never a shell string', () => {
     expect(claudeArgs(id, 'Claude 1', false)).toEqual(['--session-id', id, '--name', 'Claude 1'])
     expect(claudeArgs(id, 'Claude 1', true)).toEqual(['--resume', id, '--name', 'Claude 1'])
+  })
+})
+
+describe.runIf(process.platform === 'win32')('claudeExecutable', () => {
+  it('never starts the .cmd of npm, only the program next to it', async () => {
+    const env = { PATH: config, PATHEXT: '.EXE;.CMD' }
+    await writeFile(join(config, 'claude.cmd'), '')
+    await expect(claudeExecutable(env)).rejects.toThrow(/versão nativa/)
+    const bin = join(config, 'node_modules', '@anthropic-ai', 'claude-code', 'bin')
+    await mkdir(bin, { recursive: true })
+    await writeFile(join(bin, 'claude.exe'), '')
+    expect(await claudeExecutable(env)).toBe(join(bin, 'claude.exe'))
   })
 })
 

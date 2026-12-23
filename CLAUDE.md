@@ -102,6 +102,10 @@ Persistência em `~/.orquestra/workspaces/<id>/`: `workspace.json` (com campo `v
 - Contra loops: limite de saltos por conversa (padrão 8) e botão "Pausar tudo" sempre visível, que segura as entregas.
 - Execute git e CLIs com lista de argumentos, nunca montando string de shell.
 - Remover um worktree com mudanças não commitadas exige confirmação que liste os arquivos.
+- Texto de agente (nome, mensagem, nota, diff) é hostil: passe por `src/shared/text.ts` antes de colar, mostrar para aprovação ou usar como argumento.
+- Notas nunca carregam imagens nem recursos de fora. A janela vive em `orquestra://app`, nunca em `file://`.
+- Git roda só pelo `git()` de `git/worktree.ts`, que desliga hooks, `fsmonitor` e filtros do repositório. Numa cópia, use `open()`, que confere o `.git` dela.
+- No Windows, chame programas do sistema com `systemTool()`, nunca pelo nome solto.
 
 ## Visual
 

@@ -1,9 +1,12 @@
 import { z } from 'zod'
 import { ROLE_IDS } from './roles'
+import { cleanName } from './text'
 
 export const WORKSPACE_VERSION = 2
 
 const id = z.string().regex(/^[a-z0-9-]{1,64}$/)
+/** Agents can choose a name too, through `orq create`. */
+export const nodeNameSchema = z.string().min(1).max(80).transform(cleanName)
 const finite = z.number().finite()
 
 const position = z.object({ x: finite, y: finite })
@@ -21,7 +24,7 @@ export const launchSchema = z.discriminatedUnion('adapter', [
 export const terminalNodeSchema = z.object({
   kind: z.literal('terminal'),
   id,
-  name: z.string().min(1).max(80),
+  name: nodeNameSchema,
   position,
   size,
   launch: launchSchema,
@@ -35,7 +38,7 @@ export const terminalNodeSchema = z.object({
 export const noteNodeSchema = z.object({
   kind: z.literal('note'),
   id,
-  name: z.string().min(1).max(80),
+  name: nodeNameSchema,
   position,
   size,
 })

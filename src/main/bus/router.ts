@@ -2,9 +2,14 @@ import { randomBytes } from 'node:crypto'
 import { MAX_CREATED, type AgentState, type AgentStatus, type SpawnRequest, type Transit } from '@shared/agents'
 import type { BusRequest, BusResponse } from '@shared/bus'
 import { ROLE_IDS, ROLES } from '@shared/roles'
+import { cleanName, stripHidden } from '@shared/text'
 import type { Workspace, WorkspaceNode } from '@shared/workspace'
 
 export const MAX_HOPS = 8
+/** Messages one agent may have waiting: a runaway sender must not bury it. */
+export const MAX_QUEUED = 20
+/** Messages remembered to route replies; the oldest are forgotten. */
+const MAX_REMEMBERED = 2000
 /** Time the user must be quiet before anything is pasted into their terminal. */
 const QUIET_MS = 2000
 /** Gap between the paste and Enter, so the CLI takes the paste as one block. */
@@ -53,6 +58,8 @@ interface Terminal {
   /** Hop count of the latest message handed to this agent; the user typing resets it. */
   hops: number
   timer?: ReturnType<typeof setTimeout>
+  /** The Enter that follows a paste. Nothing but the agent's own state may cancel it. */
+  submit?: ReturnType<typeof setTimeout>
 }
 
 interface Delivery {
@@ -77,10 +84,14 @@ interface Spawn {
 const fail = (error: string): BusResponse => ({ ok: false, error })
 const done = (output: string): BusResponse => ({ ok: true, output })
 
-/** Strips control characters, so a message can never end the bracketed paste or send keys. */
+/**
+ * Strips control and invisible characters, so a message can never end the bracketed paste, send
+ * keys or carry text the user cannot see. `[orq]` opens the app's own headers: only it writes them.
+ */
 export function sanitize(body: string): string {
   // eslint-disable-next-line no-control-regex
-  return body.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '')
+  const text = stripHidden(body.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ''))
+  return text.replace(/\[(\s*orq\s*)\]/gi, '($1)')
 }
 
 /** Routes messages between connected terminals and delivers them only when it is safe to. */
@@ -123,6 +134,7 @@ export class Router {
     const terminal = this.terminals.get(ptyId)
     if (!terminal) return
     clearTimeout(terminal.timer)
+    clearTimeout(terminal.submit)
     terminal.state = 'exited'
     this.publish(terminal)
     this.dropSpawns(terminal.nodeId)
@@ -163,14 +175,15 @@ export class Router {
     for (const terminal of this.terminals.values()) this.flush(terminal)
   }
 
-  terminalFor(token: string): { ptyId: string; nodeId: string } | undefined {
-    for (const t of this.terminals.values()) if (t.token === token) return t
+  /** A token dies with its terminal, so a program left running loses the canvas. */
+  terminalFor(token: string): Terminal | undefined {
+    for (const t of this.terminals.values()) if (t.token === token && t.state !== 'exited') return t
     return undefined
   }
 
   /** `signal` aborts when the caller goes away, e.g. its command was interrupted. */
   async handle(request: Exclude<BusRequest, { command: 'hook' }>, signal?: AbortSignal): Promise<BusResponse> {
-    const me = [...this.terminals.values()].find((t) => t.token === request.token)
+    const me = this.terminalFor(request.token)
     if (!me) return fail('Token inválido.')
 
     switch (request.command) {
@@ -186,8 +199,9 @@ export class Router {
       case 'note-write': {
         const note = this.peers(me).find((n) => n.kind === 'note' && same(n.name, request.name))
         if (!note) return fail(`Não há nota "${request.name}" conectada a você.`)
-        if (request.command === 'note-read') return done(await this.deps.readNote(me.workspaceId, note.id))
-        await this.deps.writeNote(me.workspaceId, note.id, request.body)
+        // `orq` prints the note in a terminal, which would obey control characters in it.
+        if (request.command === 'note-read') return done(sanitize(await this.deps.readNote(me.workspaceId, note.id)))
+        await this.deps.writeNote(me.workspaceId, note.id, sanitize(request.body))
         this.deps.transit({ from: me.nodeId, to: note.id })
         return done('Nota gravada.')
       }
@@ -200,6 +214,7 @@ export class Router {
         const target = this.byNode(node.id)
         if (!target || target.state === 'exited') return fail(`${node.name} não está em execução.`)
         if (!target.receives) return fail(`${node.name} é um shell e não recebe mensagens.`)
+        if (target.queue.length >= MAX_QUEUED) return fail(`${node.name} já tem ${MAX_QUEUED} mensagens na fila. Espere.`)
         const hops = me.hops + 1
         if (hops > MAX_HOPS) return fail(`Limite de ${MAX_HOPS} saltos atingido. Pare e fale com o usuário.`)
         const message = this.message(me.nodeId, node.id, request.body, hops)
@@ -338,6 +353,7 @@ export class Router {
   private message(from: string, to: string, body: string, hops: number, replyTo?: string): Message {
     const message = { id: `m-${randomBytes(4).toString('hex')}`, from, to, body: sanitize(body), hops, replyTo }
     this.messages.set(message.id, message)
+    if (this.messages.size > MAX_REMEMBERED) this.messages.delete(this.messages.keys().next().value!)
     return message
   }
 
@@ -396,7 +412,10 @@ export class Router {
     t.state = 'working'
     t.hops = next.message.hops
     this.deps.write(t.ptyId, `\x1b[200~${this.render(t, next.message)}\x1b[201~`)
-    t.timer = setTimeout(() => this.deps.write(t.ptyId, '\r'), SUBMIT_DELAY_MS)
+    t.submit = setTimeout(() => {
+      // A permission prompt may have opened meanwhile: this Enter would answer it.
+      if (t.state !== 'needs-you') this.deps.write(t.ptyId, '\r')
+    }, SUBMIT_DELAY_MS)
     this.delivered(t, next.message)
   }
 
@@ -408,7 +427,7 @@ export class Router {
 
   private render(t: Terminal, m: Message): string {
     if (m.notice) return `[orq] Aviso do Orquestra Hard. ${m.body}`
-    const name = this.deps.graph(t.workspaceId)?.nodes.find((n) => n.id === m.from)?.name ?? 'agente'
+    const name = sanitize(cleanName(this.deps.graph(t.workspaceId)?.nodes.find((n) => n.id === m.from)?.name ?? 'agente'))
     const header = m.replyTo
       ? `[orq] Resposta de ${name} à sua mensagem ${m.replyTo}.`
       : `[orq] Mensagem ${m.id} de ${name}.`

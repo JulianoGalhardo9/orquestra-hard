@@ -4,4 +4,6 @@ export interface LaunchCommand {
   args: string[]
   /** Shown in the node header, e.g. "zsh" or "claude". */
   label: string
+  /** Added to the terminal's environment. */
+  env?: Record<string, string>
 }

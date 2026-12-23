@@ -107,3 +107,23 @@ Redesenhar a letra a cada zoom fazia o conteúdo pular, e o resumo abaixo de 50%
 ## 2026-12-22: encerrar um agente isolado nunca fica preso
 
 Um programa auxiliar do agente pode segurar a pasta da cópia. O app encerra a árvore de processos, apaga o que der e remove o resto na próxima abertura. Se algo falhar antes disso, a janela oferece encerrar e manter a cópia.
+
+## 2026-12-23: a janela tem origem própria, `orquestra://app`
+
+Em `file://`, o `'self'` da política de conteúdo vale para qualquer arquivo do computador e para compartilhamentos de rede. Uma imagem numa nota escrita por um agente podia entregar o hash da senha do Windows. A janela agora é servida por um protocolo do app, e notas mostram só a descrição das imagens.
+
+## 2026-12-23: o git do app não confia no repositório nem na cópia
+
+O arquivo `.git` da cópia é do agente, que podia apontá-lo para outro lugar e fazer o app apagar ou executar algo ali. Ele é conferido contra o projeto e o git recebe as pastas por variável. Hooks, `fsmonitor` e filtros definidos só no repositório ficam desligados; filtros instalados pelo usuário (Git LFS) seguem valendo.
+
+## 2026-12-23: texto de agente é tratado como hostil
+
+Nomes viram uma linha visível, mensagens perdem caracteres invisíveis e não podem imitar o cabeçalho `[orq]`, e a janela de mudanças mostra caracteres escondidos pelo código. O token morre com o terminal, e o Enter depois de colar não sai se um pedido de permissão abriu.
+
+## 2026-12-23: programas do Windows pelo caminho completo
+
+O Windows procura um nome solto primeiro na pasta atual, que pode ser a do projeto. `powershell`, `taskkill` e `cmd` usam `System32`, e entradas relativas do PATH são ignoradas. O `claude.cmd` do npm não é aberto, porque o `cmd.exe` executaria partes do nome do agente; usa-se o `claude.exe` ao lado dele.
+
+## 2026-12-23: o que a segurança não cobre
+
+A cópia separada organiza o trabalho, não é uma prisão: o agente roda com as permissões do usuário. Qualquer programa do mesmo usuário lê `~/.orquestra` e o token de um terminal. O fuse `runAsNode` fica ligado porque o `orq` depende dele, e o de inspeção porque os testes dependem.

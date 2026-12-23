@@ -2,13 +2,14 @@
 
 Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada fase.
 
-## Onde estamos (2026-12-22)
+## Onde estamos (2026-12-23)
 
 - **Fase 0 e Fase 1**: concluídas.
 - **Fase 2, orquestra**: concluída. Dois Claudes reais trocaram três `ask`/`reply` no Windows (visto no `messages.jsonl`).
 - **Fase 3, Windows**: concluída. App em pasta, ícone, e nenhum processo sobra ao fechar.
 - **Fase 4, isolamento**: concluída no Windows com terminal comum; falta ver um Claude trabalhando na cópia.
 - **Fase 5, expansão**: em andamento. Prontos: Líder cria agentes com aprovação e o resumo de ausência. Faltam os adaptadores Codex e Gemini, que dependem de instalar essas CLIs para testar.
+- **Revisão de segurança**: feita em 2026-12-23, com testes de ataque (`e2e/security.spec.ts` e casos hostis em `worktree`, `router`, `text`). Só no Windows; `chmod` da pasta do app no macOS não foi testado. O `npm audit` acusa 10 avisos no electron-builder, usado só para empacotar e ainda sem correção compatível; o que vai no app tem 0.
 - **Próximo passo**: ver um Líder real pedir um agente e receber a resposta dele.
 
 ## O que já funciona

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { access, copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises'
-import { basename, dirname, join, resolve } from 'node:path'
+import { access, copyFile, lstat, mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises'
+import { dirname, join, relative, resolve } from 'node:path'
 import type { ChangedFile, WorktreeChanges } from '@shared/ipc'
 import { findExecutable } from '../platform'
 
@@ -9,7 +9,22 @@ const MAX_BUFFER = 256 * 1024 * 1024
 /** Longest diff sent to the window. Bringing changes always uses the whole of it. */
 const MAX_DIFF = 400_000
 
-class GitError extends Error {}
+class GitError extends Error {
+  constructor(
+    message: string,
+    readonly code?: unknown,
+  ) {
+    super(message)
+  }
+}
+
+/**
+ * A repository can name programs for git to run, and agents can write to one. Hooks and the file
+ * monitor are not needed here, and `ext::` addresses are commands in disguise.
+ */
+const SAFE = ['core.hooksPath=/dev/null', 'core.fsmonitor=false', 'protocol.ext.allow=never', 'core.longpaths=true', 'core.quotepath=false'].flatMap(
+  (setting) => ['-c', setting],
+)
 
 interface GitOptions {
   env?: Record<string, string>
@@ -25,10 +40,10 @@ async function git(cwd: string, args: string[], { env, input }: GitOptions = {})
   return new Promise((done, fail) => {
     const child = execFile(
       file,
-      ['-c', 'core.longpaths=true', '-c', 'core.quotepath=false', ...args],
+      [...SAFE, ...args],
       { cwd, env: { ...clean, LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', ...env }, maxBuffer: MAX_BUFFER, encoding: 'buffer', windowsHide: true },
       (error, stdout, stderr) => {
-        if (error) fail(new GitError(stderr.toString().trim() || error.message))
+        if (error) fail(new GitError(stderr.toString().trim() || error.message, error.code))
         else done(stdout)
       },
     )
@@ -40,6 +55,36 @@ async function git(cwd: string, args: string[], { env, input }: GitOptions = {})
 
 const text = async (cwd: string, args: string[], options?: GitOptions) => (await git(cwd, args, options)).toString().trim()
 
+/**
+ * Filters are commands git runs on each file, such as Git LFS. The ones the user installed keep
+ * working; what only the repository asks for is switched off.
+ */
+async function trustedFilters(cwd: string, env?: Record<string, string>): Promise<Record<string, string>> {
+  const out = await git(cwd, ['config', '--show-scope', '--null', '--get-regexp', '^filter\\..*\\.(clean|smudge|process|required)$'], { env }).then(
+    String,
+    (error: unknown) => {
+      // 1 means there are none.
+      if (error instanceof GitError && error.code === 1) return ''
+      throw error
+    },
+  )
+  const fields = out.split('\0')
+  const trusted = new Map<string, string>()
+  const untrusted = new Set<string>()
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const [key = '', ...value] = fields[i + 1]!.split('\n')
+    if (fields[i] === 'system' || fields[i] === 'global') trusted.set(key, value.join('\n'))
+    else untrusted.add(key)
+  }
+  // Through the environment: a filter name may hold `=`, which `-c` would split.
+  const overrides: Record<string, string> = { GIT_CONFIG_COUNT: String(untrusted.size) }
+  ;[...untrusted].forEach((key, i) => {
+    overrides[`GIT_CONFIG_KEY_${i}`] = key
+    overrides[`GIT_CONFIG_VALUE_${i}`] = trusted.get(key) ?? (key.endsWith('.required') ? 'false' : '')
+  })
+  return overrides
+}
+
 const exists = (path: string) => access(path).then(() => true, () => false)
 
 /**
@@ -48,6 +93,9 @@ const exists = (path: string) => access(path).then(() => true, () => false)
  * started from, or the last one brought to the project: what differs from it is pending.
  */
 export class Worktrees {
+  /** Where the repository of each project keeps its worktrees. */
+  private readonly registries = new Map<string, Promise<string>>()
+
   constructor(private readonly home: string) {}
 
   dir(workspaceId: string, nodeId: string): string {
@@ -71,10 +119,14 @@ export class Worktrees {
     )
     const dir = this.dir(workspaceId, nodeId)
     if (!(await exists(join(dir, '.git')))) {
+      const env = await trustedFilters(project)
       await mkdir(join(dir, '..'), { recursive: true })
       // Twice forced: the folder may be registered from before, but was deleted by hand.
-      await git(project, ['worktree', 'add', '--force', '--detach', dir, 'HEAD'])
+      await git(project, ['worktree', 'add', '--force', '--detach', dir, 'HEAD'], { env })
       await git(project, ['update-ref', ref(nodeId), head!])
+    } else {
+      // The agent runs git as soon as it starts, so a copy it tampered with does not open again.
+      await this.registered(project, dir)
     }
     // The project may be a folder inside the repository.
     const cwd = resolve(dir, prefix)
@@ -93,16 +145,48 @@ export class Worktrees {
     }
   }
 
-  async changes(workspaceId: string, nodeId: string): Promise<WorktreeChanges> {
+  /**
+   * How git must run in a copy. The agent can rewrite the copy's `.git` file to point anywhere, so
+   * it is checked against the project and then left out: git gets both folders from here.
+   */
+  private async open(project: string, dir: string): Promise<Copy> {
+    const admin = await this.registered(project, dir)
+    const env = { GIT_DIR: admin, GIT_WORK_TREE: dir }
+    return { dir, admin, env: { ...env, ...(await trustedFilters(dir, env)) } }
+  }
+
+  /** The folder where the project's repository keeps the state of this copy, and no other. */
+  private async registered(project: string, dir: string): Promise<string> {
+    let registry = this.registries.get(project)
+    if (!registry) {
+      registry = text(project, ['rev-parse', '--git-common-dir']).then(async (common) => join(await realpath(resolve(project, common)), 'worktrees'))
+      this.registries.set(project, registry)
+      registry.catch(() => this.registries.delete(project))
+    }
+    const link = join(dir, '.git')
+    const target = (await lstat(link)).isFile() ? /^gitdir: (.+)$/m.exec(await readFile(link, 'utf8'))?.[1] : undefined
+    const admin = target && (await realpath(resolve(dir, target.trim())).catch(() => ''))
+    if (admin && relative(await registry, dirname(admin)) === '') {
+      // It must be the entry of this copy, not of another agent or of the user.
+      const back = resolve(admin, (await readFile(join(admin, 'gitdir'), 'utf8')).trim())
+      const [own, named] = await Promise.all([realpath(dir), realpath(dirname(back)).catch(() => '')])
+      if (named && relative(own, named) === '') return admin
+    }
+    throw new Error('A cópia do agente não aponta mais para este projeto. Nada foi alterado.')
+  }
+
+  async changes(project: string, workspaceId: string, nodeId: string): Promise<WorktreeChanges> {
     const dir = this.dir(workspaceId, nodeId)
     if (!(await exists(join(dir, '.git')))) return { tree: '', files: [], diff: '', truncated: false }
-    const [tree, base] = await Promise.all([snapshot(dir), text(dir, ['rev-parse', '--verify', ref(nodeId)])])
+    const copy = await this.open(project, dir)
+    const { env } = copy
+    const [tree, base] = await Promise.all([snapshot(copy), text(dir, ['rev-parse', '--verify', ref(nodeId)], { env })])
     if (tree === base) return { tree, files: [], diff: '', truncated: false }
     const range = ['--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', base, tree]
     const [names, counts, diff] = await Promise.all([
-      text(dir, ['diff', '--name-status', '-z', ...range]),
-      text(dir, ['diff', '--numstat', '-z', ...range]),
-      git(dir, ['diff', ...range]).then(String),
+      text(dir, ['diff', '--name-status', '-z', ...range], { env }),
+      text(dir, ['diff', '--numstat', '-z', ...range], { env }),
+      git(dir, ['diff', ...range], { env }).then(String),
     ])
     return { tree, files: parseFiles(names, counts), diff: diff.slice(0, MAX_DIFF), truncated: diff.length > MAX_DIFF }
   }
@@ -113,12 +197,13 @@ export class Worktrees {
    */
   async bring(project: string, workspaceId: string, nodeId: string, tree: string): Promise<void> {
     const dir = this.dir(workspaceId, nodeId)
-    const base = await text(dir, ['rev-parse', '--verify', ref(nodeId)])
-    const patch = await git(dir, ['diff', '--binary', '--full-index', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', base, tree])
+    const { env } = await this.open(project, dir)
+    const base = await text(dir, ['rev-parse', '--verify', ref(nodeId)], { env })
+    const patch = await git(dir, ['diff', '--binary', '--full-index', '--no-ext-diff', '--no-textconv', '--no-renames', '--no-color', base, tree], { env })
     if (patch.length) {
       const root = await text(project, ['rev-parse', '--show-toplevel'])
       try {
-        await git(root, ['apply', '--whitespace=nowarn', '-'], { input: patch })
+        await git(root, ['apply', '--whitespace=nowarn', '-'], { input: patch, env: await trustedFilters(root) })
       } catch (error) {
         const files = conflicts(error instanceof Error ? error.message : '')
         throw new Error(
@@ -129,29 +214,30 @@ export class Worktrees {
         )
       }
     }
-    await git(dir, ['update-ref', ref(nodeId), tree])
+    await git(dir, ['update-ref', ref(nodeId), tree], { env })
   }
 
   /** Puts the copy back to where it had no pending changes. Ignored files stay. */
-  async discard(workspaceId: string, nodeId: string, tree: string): Promise<void> {
+  async discard(project: string, workspaceId: string, nodeId: string, tree: string): Promise<void> {
     const dir = this.dir(workspaceId, nodeId)
-    await expectTree(dir, tree)
-    await git(dir, ['add', '--all'])
-    await git(dir, ['read-tree', '--reset', '-u', ref(nodeId)])
+    const copy = await this.open(project, dir)
+    await expectTree(copy, tree)
+    await git(dir, ['add', '--all'], { env: copy.env })
+    await git(dir, ['read-tree', '--reset', '-u', ref(nodeId)], { env: copy.env })
   }
 
   /** Fails when the copy has something the user has not seen. Call it with the agent closed. */
-  async check(workspaceId: string, nodeId: string, tree: string): Promise<void> {
+  async check(project: string, workspaceId: string, nodeId: string, tree: string): Promise<void> {
     const dir = this.dir(workspaceId, nodeId)
-    if (await exists(join(dir, '.git'))) await expectTree(dir, tree)
+    if (await exists(join(dir, '.git'))) await expectTree(await this.open(project, dir), tree)
   }
 
   /** Deletes the copy, after `check`. Nobody has to wait for it: `sweep` finishes what is left. */
   async remove(project: string, workspaceId: string, nodeId: string): Promise<void> {
     const dir = this.dir(workspaceId, nodeId)
     // Where git registers this copy. Only this entry goes, never the user's other worktrees.
-    const admin = await adminDir(dir).catch(() => '')
-    if (admin && basename(dirname(admin)) === 'worktrees') await rm(admin, { recursive: true, force: true })
+    const admin = await this.registered(project, dir).catch(() => '')
+    if (admin) await rm(admin, { recursive: true, force: true })
     await erase(dir)
     await git(project, ['update-ref', '-d', ref(nodeId)]).catch(() => {})
   }
@@ -159,18 +245,18 @@ export class Worktrees {
 
 const ref = (nodeId: string) => `refs/orquestra/${nodeId}`
 
-/** Where git keeps the state of a worktree: its `.git` is a file that points there. */
-async function adminDir(dir: string): Promise<string> {
-  const target = /^gitdir: (.+)$/m.exec(await readFile(join(dir, '.git'), 'utf8'))?.[1]
-  if (!target) throw new Error('A cópia do agente está incompleta.')
-  return resolve(dir, target.trim())
+/** A checked copy: its folder, where git keeps its state, and the environment git runs with. */
+interface Copy {
+  dir: string
+  admin: string
+  env: Record<string, string>
 }
 
 /** The folder as a git tree, new files included, without touching the agent's own index. */
-async function snapshot(dir: string): Promise<string> {
-  const index = join(await adminDir(dir), 'index')
+async function snapshot({ dir, admin, env: base }: Copy): Promise<string> {
+  const index = join(admin, 'index')
   const temporary = `${index}.orq-${randomUUID()}`
-  const env = { GIT_INDEX_FILE: temporary }
+  const env = { ...base, GIT_INDEX_FILE: temporary }
   try {
     await copyFile(index, temporary)
     await git(dir, ['add', '--all'], { env })
@@ -180,8 +266,8 @@ async function snapshot(dir: string): Promise<string> {
   }
 }
 
-async function expectTree(dir: string, tree: string): Promise<void> {
-  if ((await snapshot(dir)) !== tree) {
+async function expectTree(copy: Copy, tree: string): Promise<void> {
+  if ((await snapshot(copy)) !== tree) {
     throw new Error('O agente mudou mais arquivos desde que você abriu esta janela. Confira a lista de novo.')
   }
 }
@@ -191,6 +277,8 @@ async function expectTree(dir: string, tree: string): Promise<void> {
  * sit in it, like a helper the agent left running: what stays is deleted at the next launch.
  */
 async function erase(dir: string): Promise<void> {
+  // Swapped for a link, only the link goes: what it points to is not ours.
+  if ((await lstat(dir).catch(() => null))?.isSymbolicLink()) return rm(dir, { force: true })
   // Without it the folder is no longer a copy, so `sweep` knows it can go.
   await rm(join(dir, '.git'), { force: true, maxRetries: 10, retryDelay: 100 })
   try {

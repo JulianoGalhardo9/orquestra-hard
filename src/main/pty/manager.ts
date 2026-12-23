@@ -60,7 +60,7 @@ export class PtyManager {
       cols: size.cols,
       rows: size.rows,
       cwd,
-      env: orq ? withOrq(terminalEnv(), orq) : terminalEnv(),
+      env: { ...(orq ? withOrq(terminalEnv(), orq) : terminalEnv()), ...command.env },
     })
     const batcher = new OutputBatcher((data) => this.events.data(id, data))
     proc.onData((data) => batcher.push(data))

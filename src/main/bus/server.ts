@@ -4,9 +4,13 @@ import { createServer, type Server, type Socket } from 'node:net'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { BusRequest, BusResponse } from '@shared/bus'
+import { nodeNameSchema } from '@shared/workspace'
 import { busAddress, isWindows } from '../platform'
 
 const MAX_REQUEST_BYTES = 1_000_000
+/** Time a caller has to send its request. Waiting for the answer has its own limit. */
+const REQUEST_TIMEOUT_MS = 10_000
+const MAX_CONNECTIONS = 200
 
 const token = z.string().min(1).max(128)
 const name = z.string().min(1).max(80)
@@ -21,7 +25,7 @@ export const busRequestSchema = z.discriminatedUnion('command', [
     token,
     command: z.literal('create'),
     role: name,
-    name: name.optional(),
+    name: nodeNameSchema.optional(),
     body,
     isolated: z.boolean(),
     timeoutMs: z.number().int().min(1000).max(3_600_000),
@@ -38,7 +42,9 @@ function serve(socket: Socket, handle: BusHandler): void {
   let handled = false
   const gone = new AbortController()
   socket.setEncoding('utf8')
+  const late = setTimeout(() => socket.destroy(), REQUEST_TIMEOUT_MS)
   socket.on('close', () => {
+    clearTimeout(late)
     if (!socket.writableEnded) gone.abort()
   })
   socket.on('error', () => socket.destroy())
@@ -49,6 +55,7 @@ function serve(socket: Socket, handle: BusHandler): void {
     const end = buffer.indexOf('\n')
     if (end === -1) return
     handled = true
+    clearTimeout(late)
     const reply = (response: BusResponse) => socket.end(`${JSON.stringify(response)}\n`)
     let request: BusRequest
     try {
@@ -69,6 +76,7 @@ export async function startBus(
   const address = busAddress(home, randomBytes(8).toString('hex'))
   if (!isWindows) await rm(address, { force: true })
   const server = createServer((socket) => serve(socket, handle))
+  server.maxConnections = MAX_CONNECTIONS
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(address, resolve)

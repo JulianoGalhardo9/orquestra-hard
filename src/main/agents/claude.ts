@@ -1,7 +1,7 @@
 import { access, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { findExecutable } from '../platform'
+import { dirname, join } from 'node:path'
+import { AGENT_ENV, findExecutable } from '../platform'
 import type { LaunchCommand } from './types'
 
 /** Where Claude Code keeps its transcripts. Only file names are looked at, never contents. */
@@ -39,12 +39,28 @@ export function claudeArgs(sessionId: string, name: string, resume: boolean, ext
   return args
 }
 
+/**
+ * The Claude Code program. npm on Windows installs a `.cmd`, and `cmd.exe` would run parts of the
+ * agent's name or instructions as commands, so the real executable next to it is used instead.
+ */
+export async function claudeExecutable(env?: NodeJS.ProcessEnv): Promise<string> {
+  const file = await findExecutable('claude', env)
+  if (!file) throw new Error('Claude Code não encontrado. Instale o `claude` e confira se ele está no PATH.')
+  if (!/\.(cmd|bat)$/i.test(file)) return file
+  const native = join(dirname(file), 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
+  return access(native).then(
+    () => native,
+    () => {
+      throw new Error('Esta instalação do Claude Code não pode ser aberta com segurança. Instale a versão nativa do `claude` para Windows.')
+    },
+  )
+}
+
 /** Starts a new Claude Code session, or resumes it when it already has a conversation. */
 export async function claudeLaunch(sessionId: string, name: string, extras?: ClaudeExtras): Promise<LaunchCommand> {
-  const file = await findExecutable('claude')
-  if (!file) throw new Error('Claude Code não encontrado. Instale o `claude` e confira se ele está no PATH.')
+  const file = await claudeExecutable()
   const resume = await hasClaudeSession(sessionId)
-  return { file, args: claudeArgs(sessionId, name, resume, extras), label: resume ? 'claude · retomado' : 'claude' }
+  return { file, args: claudeArgs(sessionId, name, resume, extras), label: resume ? 'claude · retomado' : 'claude', env: AGENT_ENV }
 }
 
 /** Configuration the user chose, which every terminal should keep. */

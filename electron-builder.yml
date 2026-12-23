@@ -11,6 +11,12 @@ files:
 npmRebuild: false
 asarUnpack:
   - node_modules/node-pty/**
+# Closes ways to run other code as the app. `runAsNode` stays on: `orq` depends on it.
+electronFuses:
+  enableNodeOptionsEnvironmentVariable: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
 mac:
   target: dir
   category: public.app-category.developer-tools

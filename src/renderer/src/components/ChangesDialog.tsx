@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChangedFile, WorktreeChanges } from '@shared/ipc'
+import { revealHidden } from '@shared/text'
 import { errorMessage } from '@/lib/errors'
 import { useWorkspace } from '@/store/workspace'
 
@@ -133,10 +134,10 @@ export function ChangesDialog({ workspaceId, nodeId, name, closing, onClose, onR
           <div className="grid min-h-0 flex-1 grid-cols-[280px_1fr]">
             <ul aria-label="Arquivos mudados" className="overflow-y-auto border-r border-line bg-bg py-2">
               {files.map((file) => (
-                <li key={file.path} className="flex items-baseline gap-2 px-4 py-1 text-meta" title={file.path}>
+                <li key={file.path} className="flex items-baseline gap-2 px-4 py-1 text-meta" title={revealHidden(file.path)}>
                   {/* Long paths keep their end, where the file name is. */}
                   <span className="min-w-0 flex-1 truncate text-left text-fg [direction:rtl]">
-                    <bdi>{file.path}</bdi>
+                    <bdi>{revealHidden(file.path)}</bdi>
                   </span>
                   <span className="shrink-0 tabular-nums text-faint">
                     {STATUS[file.status]}
@@ -151,7 +152,7 @@ export function ChangesDialog({ workspaceId, nodeId, name, closing, onClose, onR
               aria-label="Diferenças"
               className="select-text overflow-auto p-4 font-mono text-meta leading-5"
             >
-              {changes!.diff.split('\n').map((line, i) => (
+              {revealHidden(changes!.diff).split('\n').map((line, i) => (
                 <div key={i} className={`w-max min-w-full whitespace-pre ${lineClass(line)}`}>
                   {line || ' '}
                 </div>
