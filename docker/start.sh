@@ -1,0 +1,40 @@
+#!/bin/sh
+# Starts the virtual screen, serves it to the browser and runs the app in it.
+set -eu
+umask 077
+
+run=$(mktemp -d)
+# Whoever opens this screen controls the terminals, and any site can try to reach a local port.
+# VNC reads 8 characters.
+password=${ORQ_PASSWORD:-$(head -c 256 /dev/urandom | tr -dc 'a-zA-Z0-9' | cut -c1-8)}
+if [ "${#password}" -lt 8 ]; then
+  echo 'ORQ_PASSWORD precisa de pelo menos 8 caracteres.' >&2
+  exit 1
+fi
+printf '%s\n' "$password" | vncpasswd -f > "$run/passwd"
+
+export DISPLAY=:1
+rm -f /tmp/.X1-lock /tmp/.X11-unix/X1
+Xvnc "$DISPLAY" -geometry 1440x900 -depth 24 -localhost -SecurityTypes VncAuth -PasswordFile "$run/passwd" \
+  -AlwaysShared -desktop 'Orquestra Hard' > "$run/screen.log" 2>&1 &
+tries=0
+until [ -S /tmp/.X11-unix/X1 ]; do
+  tries=$((tries + 1))
+  if [ "$tries" -gt 100 ]; then
+    cat "$run/screen.log" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+openbox --config-file /etc/orquestra/openbox.xml > "$run/windows.log" 2>&1 &
+websockify --web /usr/share/novnc 6080 127.0.0.1:5901 > "$run/web.log" 2>&1 &
+
+# After `#`, so the password never goes to a server or its logs.
+echo
+echo "Abra no navegador: http://localhost:${ORQ_PORT:-6080}/vnc.html#autoconnect=1&resize=remote&password=$password"
+echo
+
+unset ORQ_PASSWORD
+# Chromium's own sandbox needs privileges that a container should not have. The container isolates
+# the app, and the window still has no access to Node or to the network.
+exec /opt/orquestra/orquestra-hard --no-sandbox --disable-gpu "$@"

@@ -2,7 +2,7 @@ name: Check
 
 on:
   push:
-    branches: [main]
+    branches: [main, docker]
   pull_request:
 
 permissions:
@@ -32,3 +32,25 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npx electron-vite build
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: docker compose up -d --build
+      - run: npm ci --ignore-scripts && npx playwright install --with-deps chromium-headless-shell
+      - run: node scripts/docker-smoke.mjs
+      - if: always()
+        run: docker compose logs; docker compose ps -a
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-screens
+          path: test-results/docker-*.png
