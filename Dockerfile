@@ -23,6 +23,10 @@ RUN apt-get update \
 ARG CLAUDE_CODE_VERSION=latest
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && npm cache clean --force
 
+# On Linux the user must match the owner of the mounted projects, or the agents cannot write.
+ARG UID=1000
+RUN if [ "$UID" != 1000 ]; then usermod --uid "$UID" node && chown -R node /home/node; fi
+
 # Mounted projects may belong to another user id, which git refuses by default.
 RUN git config --system --add safe.directory '*' \
   && mkdir -p /projects /tmp/.X11-unix \

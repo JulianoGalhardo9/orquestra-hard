@@ -1,6 +1,9 @@
 services:
   orquestra:
-    build: .
+    build:
+      context: .
+      args:
+        UID: ${ORQ_UID:-1000}
     image: orquestra-hard
     environment:
       # Empty: a new password at each start, shown in the log.

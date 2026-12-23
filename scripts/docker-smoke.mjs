@@ -3,9 +3,10 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { userInfo } from 'node:os'
 import { chromium } from '@playwright/test'
 
-const compose = (args, input) => execFileSync('docker', ['compose', ...args], { encoding: 'utf8', input })
+const docker = (args, input) => execFileSync('docker', args, { encoding: 'utf8', input })
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 async function until(what, check, seconds = 40) {
   for (let i = 0; i < seconds * 2; i++) {
@@ -15,30 +16,23 @@ async function until(what, check, seconds = 40) {
   }
   throw new Error(`Timed out: ${what}`)
 }
-const link = () => until('link', () => compose(['logs', '--no-log-prefix', 'orquestra']).match(/http:\/\/localhost:\S+/g)?.at(-1))
+const link = (id) => until('link', () => docker(['logs', id]).match(/http:\/\/localhost:\S+/)?.[0])
+const connected = (page) => page.evaluate(() => document.documentElement.classList.contains('noVNC_connected'))
 
 mkdirSync('test-results', { recursive: true })
 const browser = await chromium.launch()
-try {
-  // A project with a terminal already in it, so the test needs no clicks to get one.
-  const path = '/projects/demo'
-  const id = createHash('sha256').update(path).digest('hex').slice(0, 16)
-  const workspace = {
-    version: 2, id, path, name: 'demo', edges: [], viewport: { x: 20, y: 20, zoom: 1 }, updatedAt: new Date().toISOString(),
-    nodes: [{ kind: 'terminal', id: 'sh', name: 'Terminal 1', launch: { adapter: 'shell' }, position: { x: 0, y: 0 }, size: { width: 820, height: 520 } }],
-  }
-  compose(['stop'])
-  compose(['run', '--rm', '-T', '--entrypoint', 'sh', 'orquestra', '-c', `mkdir -p ${path} ~/.orquestra/workspaces/${id} && cat > ~/.orquestra/workspaces/${id}/workspace.json`], JSON.stringify(workspace))
-  compose(['up', '-d'])
-  await wait(2000)
-  const url = await link()
-
+async function open(url) {
   const page = await browser.newPage({ viewport: { width: 1360, height: 800 } })
-  const connected = (p) => p.evaluate(() => document.documentElement.classList.contains('noVNC_connected'))
   await page.goto(url)
   await until('screen', () => connected(page))
   await wait(6000)
-  await page.screenshot({ path: 'test-results/docker-start.png' })
+  return page
+}
+
+try {
+  const url = await link(docker(['compose', 'ps', '-q', 'orquestra']).trim())
+  const start = await open(url)
+  await start.screenshot({ path: 'test-results/docker-start.png' })
 
   const stranger = await browser.newPage()
   await stranger.goto(url.replace(/password=.*/, 'password=wrongpwd'))
@@ -47,22 +41,62 @@ try {
   await stranger.close()
   console.log('ok: only the password opens the screen')
 
-  // "Recentes" of the start screen, by position: the page only sees pixels.
   if (process.env.SMOKE_CLICK) {
     const [x, y] = process.env.SMOKE_CLICK.split(',').map(Number)
-    await page.mouse.click(x, y)
-    await wait(6000)
-    await page.screenshot({ path: 'test-results/docker-project.png' })
-    await page.mouse.click(600, 400)
-    await page.keyboard.type('orq peers > /projects/demo/out.txt; claude --version >> /projects/demo/out.txt; id -u >> /projects/demo/out.txt')
-    await page.keyboard.press('Enter')
-    await until('terminal output', () => existsSync('projects/demo/out.txt') && /\n1000\n$/.test(readFileSync('projects/demo/out.txt', 'utf8')))
-    const output = readFileSync('projects/demo/out.txt', 'utf8')
-    console.log(output)
-    if (!output.includes('Nada conectado') || !output.includes('Claude Code')) throw new Error('orq or claude is missing')
-    await page.screenshot({ path: 'test-results/docker-terminal.png' })
-    console.log('ok: a terminal works, with orq and claude')
+    await start.mouse.click(x, y)
+    await wait(3000)
+    await start.screenshot({ path: 'test-results/docker-dialog.png' })
   }
+  await start.close()
+  docker(['compose', 'down'])
+
+  // A project with a terminal already in it, so the test needs no clicks to get one.
+  const path = '/projects/demo'
+  const id = createHash('sha256').update(path).digest('hex').slice(0, 16)
+  const workspace = {
+    version: 2,
+    id,
+    path,
+    name: 'demo',
+    edges: [],
+    viewport: { x: 20, y: 20, zoom: 1 },
+    updatedAt: new Date().toISOString(),
+    nodes: [
+      {
+        kind: 'terminal',
+        id: 'sh',
+        name: 'Terminal 1',
+        launch: { adapter: 'shell' },
+        position: { x: 0, y: 0 },
+        size: { width: 820, height: 520 },
+      },
+    ],
+  }
+  const folder = `~/.orquestra/workspaces/${id}`
+  docker(
+    ['compose', 'run', '--rm', '-T', '--entrypoint', 'sh', 'orquestra', '-c', `mkdir -p ${path} ${folder} && cat > ${folder}/workspace.json`],
+    JSON.stringify(workspace),
+  )
+  const container = docker(['compose', 'run', '-d', '--service-ports', 'orquestra', `--workspace=${path}`]).trim()
+  const page = await open(await link(container))
+  await page.screenshot({ path: 'test-results/docker-project.png' })
+  await page.mouse.click(700, 400)
+  await page.keyboard.type('(orq peers; claude --version; id -u) > out.txt 2>&1')
+  await page.keyboard.press('Enter')
+  const file = 'projects/demo/out.txt'
+  const last = new RegExp(`^${userInfo().uid}$`, 'm')
+  const output = await until('terminal output', () => existsSync(file) && last.test(readFileSync(file, 'utf8')) && readFileSync(file, 'utf8')).finally(
+    () => page.screenshot({ path: 'test-results/docker-terminal.png' }),
+  )
+  console.log(output)
+  if (!output.includes('Nada conectado') || !output.includes('Claude Code')) throw new Error('orq or claude is missing')
+  console.log('ok: a terminal works, with orq and claude, and writes to the folder of this computer')
+
+  const stopping = Date.now()
+  docker(['stop', container])
+  const code = docker(['inspect', '-f', '{{.State.ExitCode}}', container]).trim()
+  if (Date.now() - stopping > 9000) throw new Error('The app had to be killed to stop')
+  console.log(`ok: stops by itself (code ${code})`)
 } finally {
   await browser.close()
 }

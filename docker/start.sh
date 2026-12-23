@@ -37,4 +37,5 @@ echo
 unset ORQ_PASSWORD
 # Chromium's own sandbox needs privileges that a container should not have. The container isolates
 # the app, and the window still has no access to Node or to the network.
-exec /opt/orquestra/orquestra-hard --no-sandbox --disable-gpu "$@"
+# Without the log level, complaints about missing desktop services bury the link.
+exec /opt/orquestra/orquestra-hard --no-sandbox --disable-gpu --log-level=3 "$@"
