@@ -12,6 +12,20 @@ Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada f
 - **Revisão de segurança**: feita em 2026-12-23, com testes de ataque (`e2e/security.spec.ts` e casos hostis em `worktree`, `router`, `text`). Só no Windows; `chmod` da pasta do app no macOS não foi testado. O `npm audit` acusa 10 avisos no electron-builder, usado só para empacotar e ainda sem correção compatível; o que vai no app tem 0.
 - **Próximo passo**: ver um Líder real pedir um agente e receber a resposta dele.
 
+## Pendências: configurar o repositório no GitHub
+
+Para o Claude que continuar daqui: ajude o Juliano a terminar isto, com o ok dele, e apague esta seção no fim. Só a conta dona do repositório (`JulianoGalhardo9`) consegue; em outra, o GitHub responde 404.
+
+1. Confira a conta: `gh api repos/JulianoGalhardo9/orquestra-hard --jq .permissions.admin` deve dar `true`. Senão, `gh auth login --web` com a conta certa aberta no navegador.
+2. Relato privado de falhas (o mais importante: o `SECURITY.md` já aponta para ele):
+   `gh api -X PUT repos/JulianoGalhardo9/orquestra-hard/private-vulnerability-reporting`
+3. Descrição e tags:
+   `gh repo edit JulianoGalhardo9/orquestra-hard --description "Orquestre agentes de IA de código num canvas infinito: cada agente é um terminal real, e uma linha entre dois deixa que conversem." --add-topic ai-agents,claude-code,electron,react,typescript,terminal,canvas,developer-tools,multi-agent`
+4. Proteger a `main` contra exclusão e reescrita: Settings → Rules → Rulesets, na branch padrão, com "Restrict deletions" e "Block force pushes". Não exija pull request: ele envia direto para a `main`.
+5. Conferir o teste do macOS em Actions. Em 2026-12-23 ele não rodou, por falta de máquina livre no GitHub; o do Windows passou. Se falhar de verdade, corrija: essas versões nunca foram testadas no macOS.
+
+Antes do primeiro commit em outro computador, confira se `git config user.email` mostra o e-mail pessoal usado no histórico.
+
 ## O que já funciona
 
 - Fases 0 e 1: canvas, terminais, Claude com retomada, notas e salvamento automático em `~/.orquestra/`.
