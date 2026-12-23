@@ -25,7 +25,7 @@ export default {
         sans: ['"Sora Variable"', 'Sora', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono Variable"', '"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
-      /** Tool scale, not the portfolio's site scale. */
+      /** Tool scale, smaller than a site's. */
       fontSize: {
         meta: ['12px', { lineHeight: '16px' }],
         ui: ['13px', { lineHeight: '18px' }],

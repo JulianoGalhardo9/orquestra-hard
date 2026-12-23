@@ -6,7 +6,7 @@ A pedido do usuário, a linha ortogonal virou corda: pontos com integração de 
 
 ## 2026-12-21: electron-vite com preload em CommonJS
 
-electron-vite 6 separa main, preload e renderer com o mesmo Vite do portfólio. O preload roda com `sandbox: true`, que não aceita ES modules nem pacotes de `node_modules`. Por isso ele sai como `.cjs` e só importa `electron` e `src/shared/channels.ts`, sem zod. A validação com zod fica no main.
+electron-vite 6 separa main, preload e renderer com o mesmo Vite. O preload roda com `sandbox: true`, que não aceita ES modules nem pacotes de `node_modules`. Por isso ele sai como `.cjs` e só importa `electron` e `src/shared/channels.ts`, sem zod. A validação com zod fica no main.
 
 ## 2026-12-21: terminal interativo só em 100%
 

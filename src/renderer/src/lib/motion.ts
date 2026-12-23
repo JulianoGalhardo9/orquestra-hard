@@ -1,5 +1,5 @@
 /**
- * Motion tokens, adapted from the portfolio for a tool: same curves, shorter durations.
+ * Motion tokens, made for a tool: short durations.
  */
 
 export type Bezier = [number, number, number, number]

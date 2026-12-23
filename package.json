@@ -52,5 +52,13 @@
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
   },
-  "author": "Juliano Galhardo"
+  "author": "Juliano Galhardo",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JulianoGalhardo9/orquestra-hard.git"
+  },
+  "engines": {
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
+  }
 }

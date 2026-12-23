@@ -1,6 +1,6 @@
 # Orquestra Hard
 
-App desktop para macOS e Windows que orquestra agentes de IA de código num canvas infinito. Cada agente é um terminal real; uma linha entre dois terminais permite que eles conversem. Inspirado no Maestri, com nome, marca, textos e código próprios. "Orquestra Hard" é nome provisório e segue a família do portfólio (BPM Hard).
+App desktop para macOS e Windows que orquestra agentes de IA de código num canvas infinito. Cada agente é um terminal real; uma linha entre dois terminais permite que eles conversem. Inspirado no Maestri, com nome, marca, textos e código próprios.
 
 **Pronto quando:** abro um projeto, ligo um agente Líder a um Dev e a um Revisor, dou uma tarefa ao Líder e acompanho os três trabalhando, sabendo a cada momento quem precisa de mim.
 
@@ -19,13 +19,13 @@ App desktop para macOS e Windows que orquestra agentes de IA de código num canv
 
 | Parte | Escolha | Motivo |
 |---|---|---|
-| Shell | Electron + electron-vite | Mesmo React/TS/Vite do portfólio; `node-pty` roda no processo principal |
-| UI | React 19, TypeScript strict, Tailwind 3 | Tokens do portfólio copiados sem conversão |
+| Shell | Electron + electron-vite | React, TypeScript e Vite num só projeto; `node-pty` roda no processo principal |
+| UI | React 19, TypeScript strict, Tailwind 3 | Tokens próprios em variáveis CSS |
 | Canvas | `@xyflow/react` | Pan, zoom, nós e conexões prontos |
 | Terminal | `@xterm/xterm` + `node-pty` | Terminal real, qualquer CLI funciona |
 | Estado | zustand | Leve, funciona fora do React |
 | Validação | zod | Tudo que cruza IPC, socket ou disco |
-| Animação | framer-motion | Mesmo do portfólio |
+| Animação | framer-motion | Transições da interface |
 | Testes | vitest; Playwright para fluxos no Electron | |
 
 Use npm. Confira a documentação da versão instalada antes de usar as APIs de Electron, xterm e React Flow.
@@ -37,6 +37,7 @@ Use npm. Confira a documentação da versão instalada antes de usar as APIs de 
 - `npm run test:e2e`: build e testes do app rodando (Playwright no Electron)
 - `ORQ_E2E_APP=<exe> npx playwright test`: os mesmos testes no app empacotado (`release/win-unpacked`)
 - `npm run build`: gera o app do sistema atual (`.app` no macOS, pasta `release/win-unpacked` no Windows, sem instalador)
+- O GitHub Actions roda `check` e o build no Windows e no macOS (`.github/workflows/check.yml`)
 - `npx electron scripts/icon.cjs`: gera `resources/icon.png` a partir do `icon.svg`
 
 ## Arquitetura
@@ -109,9 +110,9 @@ Persistência em `~/.orquestra/workspaces/<id>/`: `workspace.json` (com campo `v
 
 ## Visual
 
-Fonte da verdade: `~/Geral/portfolio` (somente leitura). Consulte `tailwind.config.ts`, `src/styles/globals.css`, `src/lib/motion.ts` e `src/components/animations/FlowBackdrop.tsx`. Copie o necessário para cá; não importe de lá.
+Fonte da verdade: `tailwind.config.ts`, `src/renderer/src/styles/globals.css` e `src/renderer/src/lib/motion.ts`.
 
-**Ideia central:** o canvas é o `FlowBackdrop` do portfólio que ganhou vida. Fundo grafite pontilhado, cartões sóbrios, conexões que pendem como cordas e um pulso que percorre a linha quando uma mensagem passa.
+**Ideia central:** o canvas é um palco vivo. Fundo grafite pontilhado, cartões sóbrios, conexões que pendem como cordas e um pulso que percorre a linha quando uma mensagem passa.
 
 ### Cores
 
@@ -126,15 +127,15 @@ Variáveis CSS em canais RGB, usadas como `rgb(var(--fg) / 0.1)`.
 | `--surface` | `28 31 36` | `255 255 255` |
 | `--accent` | igual a `--fg` | igual a `--fg` |
 
-- Bordas: `fg / 0.1` (`line`) e `fg / 0.2` (`line-strong`). Fundo do canvas no escuro: `#0B0D10`, o mesmo do hero.
+- Bordas: `fg / 0.1` (`line`) e `fg / 0.2` (`line-strong`). Fundo do canvas no escuro: `#0B0D10`.
 - **Laranja `#FF5A1F` (`signal`) significa só "precisa de você".** Não use em botão, link ou decoração, exceto a faísca da marca.
-- O app é neutro. A cor entra pelo papel do agente, via `--accent` no nó: Líder usa `--fg`, Dev `#3D7BFF`, Revisor `#FF5C8A`, Testes `#2BB673` (cores dos projetos do portfólio). Os demais papéis têm cor própria em `globals.css`, nunca o laranja.
+- O app é neutro. A cor entra pelo papel do agente, via `--accent` no nó: Líder usa `--fg`, Dev `#3D7BFF`, Revisor `#FF5C8A`, Testes `#2BB673`. Os demais papéis têm cor própria em `globals.css`, nunca o laranja.
 - Cor nunca é o único sinal: estado e papel sempre têm texto ou ícone.
 
 ### Tipografia
 
 - Interface: Sora Variable (`@fontsource-variable/sora`). Terminal e código: JetBrains Mono Variable.
-- O portfólio usa escala de site; aqui ela é de ferramenta: 13px na interface, 12px em metadados, 15px em títulos de painel, 13px no terminal.
+- Escala de ferramenta, não de site: 13px na interface, 12px em metadados, 15px em títulos de painel, 13px no terminal.
 - Títulos grandes (peso 700, tracking `-0.035em`) só em telas vazias e boas-vindas.
 - Eyebrow (maiúsculas, bold, tracking `0.14em`) só para nomes de seção.
 - Números que mudam: `tabular-nums`.
@@ -152,10 +153,10 @@ Variáveis CSS em canais RGB, usadas como `rgb(var(--fg) / 0.1)`.
 ### Movimento
 
 - Curvas: saída `[0.16, 1, 0.3, 1]`, simétrica `[0.76, 0, 0.24, 1]`. Mola de UI: stiffness 400, damping 32.
-- Interação em 0,2s; entrada de painel ou nó em até 0,4s. As durações longas do portfólio não servem para uma ferramenta.
+- Interação em 0,2s; entrada de painel ou nó em até 0,4s.
 - Movimento comunica mudança de estado. Nada se move com o app parado, exceto `needs-you` e a tela de início, que tem uma demonstração animada.
 - Respeite `prefers-reduced-motion`.
-- Não traga do portfólio: cursor customizado, preloader, Lenis, efeito magnético, GSAP.
+- Não use cursor customizado, preloader, scroll suave por biblioteca (Lenis), efeito magnético nem GSAP.
 
 ### Texto da interface
 
