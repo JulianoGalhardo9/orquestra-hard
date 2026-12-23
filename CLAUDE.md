@@ -81,7 +81,7 @@ Persistência em `~/.orquestra/workspaces/<id>/`: `workspace.json` (com campo `v
    - `orq ask <nome> "<pergunta>"`: envia e espera a resposta, com timeout
    - `orq reply <id> "<resposta>"`
    - `orq note read|write <nome>`
-   - `orq create <papel> "<tarefa>"`: só o Líder, até 4 agentes; cada um só nasce com o ok do usuário no canvas
+   - `orq create <papel> "<tarefa>"`: só o Líder, sem limite de quantidade; cada um só nasce com o ok do usuário no canvas
 3. O bus valida token e conexão, grava a mensagem e a põe na fila do destino.
 4. A entrega acontece só com o destino ocioso: colar no PTY com bracketed paste e depois Enter. Nunca cole enquanto ele trabalha, mostra um pedido de permissão ou o usuário digita.
 5. O agente aprende o `orq` pelas instruções de início, junto com o papel.
@@ -184,6 +184,6 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - [x] **Fase 2, orquestra**: `orq`, bus, conexões, papéis, estados por hooks, pulso na linha, "Pausar tudo" e `⌘J` (`Ctrl+J` no Windows) para ir ao próximo agente que precisa de mim. **Aqui fecha o MVP.**
 - [x] **Fase 3, Windows**: app local em pasta (sem instalador), ícone, bus em named pipe, barra de janela e teste completo numa máquina Windows. O código já nasce pronto para os dois sistemas; esta fase valida e empacota.
 - [x] **Fase 4, isolamento**: um worktree por agente (opcional ao criar), ver diff, trazer mudanças ou descartar.
-- [ ] **Fase 5, expansão**: Líder cria agentes pelo `orq` (com limite), adaptadores Codex e Gemini, resumo do que aconteceu enquanto estive fora.
+- [ ] **Fase 5, expansão**: Líder cria agentes pelo `orq` (com o ok do usuário), adaptadores Codex e Gemini, resumo do que aconteceu enquanto estive fora.
 
 Fora do escopo por enquanto: Linux, app móvel, contas, nuvem, navegador embutido, simuladores.

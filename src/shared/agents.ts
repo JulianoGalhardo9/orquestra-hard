@@ -10,9 +10,6 @@ export interface AgentStatus {
   queued: number
 }
 
-/** Agents one Lead may have on the canvas, counting requests still waiting. */
-export const MAX_CREATED = 4
-
 /** A Lead wants a new agent. Nothing starts until the user says yes. */
 export interface SpawnRequest {
   id: string

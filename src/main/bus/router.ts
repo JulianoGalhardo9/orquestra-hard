@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { MAX_CREATED, type AgentState, type AgentStatus, type SpawnRequest, type Transit } from '@shared/agents'
+import type { AgentState, AgentStatus, SpawnRequest, Transit } from '@shared/agents'
 import type { BusRequest, BusResponse } from '@shared/bus'
 import { ROLE_IDS, ROLES } from '@shared/roles'
 import { cleanName, stripHidden } from '@shared/text'
@@ -278,10 +278,6 @@ export class Router {
       return fail(`Papel "${request.role}" não existe. Use um destes: ${names.join(', ')}.`)
     }
     const waiting = [...this.spawns.values()].filter((s) => s.request.from === me.nodeId)
-    const created = nodes.filter((n) => n.kind === 'terminal' && n.createdBy === me.nodeId)
-    if (created.length + waiting.length >= MAX_CREATED) {
-      return fail(`Limite de ${MAX_CREATED} agentes atingido. Use os que já existem ou peça ao usuário para encerrar um.`)
-    }
     if (request.name && [...nodes.map((n) => n.name), ...waiting.map((s) => s.request.name ?? '')].some((n) => same(n, request.name!))) {
       return fail(`Já existe "${request.name}" no canvas. Escolha outro nome.`)
     }

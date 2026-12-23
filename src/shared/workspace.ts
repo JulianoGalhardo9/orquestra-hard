@@ -31,7 +31,7 @@ export const terminalNodeSchema = z.object({
   role: z.enum(ROLE_IDS).optional(),
   /** Works in its own git worktree instead of the project folder. */
   isolated: z.boolean().optional(),
-  /** The Lead that asked for this agent; it counts towards that Lead's limit. */
+  /** The Lead that asked for this agent, which cannot create others. */
   createdBy: id.optional(),
 })
 

@@ -10,7 +10,8 @@ Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada f
 - **Fase 4, isolamento**: concluída no Windows com terminal comum; falta ver um Claude trabalhando na cópia.
 - **Fase 5, expansão**: em andamento. Prontos: Líder cria agentes com aprovação e o resumo de ausência. Faltam os adaptadores Codex e Gemini, que dependem de instalar essas CLIs para testar.
 - **Revisão de segurança**: feita em 2026-12-23, com testes de ataque (`e2e/security.spec.ts` e casos hostis em `worktree`, `router`, `text`). Só no Windows; `chmod` da pasta do app no macOS não foi testado. O `npm audit` acusa 10 avisos no electron-builder, usado só para empacotar e ainda sem correção compatível; o que vai no app tem 0.
-- **Próximo passo**: ver um Líder real pedir um agente e receber a resposta dele.
+- **Líder real**: visto no Windows em 2026-12-23. Um Claude (Haiku) pediu um Revisor, passou a tarefa após o ok e recebeu a resposta (`e2e/claude.spec.ts`).
+- **Próximo passo**: adaptadores Codex e Gemini.
 
 ## Pendências: configurar o repositório no GitHub
 
@@ -39,7 +40,7 @@ Antes do primeiro commit em outro computador, confira se `git config user.email`
 
 - "Trabalhar numa cópia separada" ao criar um terminal: botão "Mudanças" mostra o diff, traz para o projeto sem commit ou descarta. Encerrar com algo pendente lista os arquivos e pede confirmação.
 
-- `orq create`: o Líder pede um agente, o pedido aparece no canto do canvas e o usuário cria ou recusa. Máximo de 4 por Líder.
+- `orq create`: o Líder pede um agente, o pedido aparece no canto do canvas e o usuário cria ou recusa. Sem limite de quantidade.
 - Cordas contornam os cartões no caminho; o zoom só escala os terminais, sem redesenhar.
 - Tela de início animada (também pela marca, no canto) e tela de projetos com a miniatura de cada canvas. As duas abrem por cima, sem encerrar terminais.
 - "Enquanto você esteve fora": após 1 min ou mais em outra janela, mostra quem terminou, recebeu mensagem, fechou ou espera você.

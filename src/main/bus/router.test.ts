@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_CREATED, type SpawnRequest } from '@shared/agents'
+import type { SpawnRequest } from '@shared/agents'
 import type { Workspace } from '@shared/workspace'
 import { MAX_HOPS, MAX_QUEUED, Router, sanitize } from './router'
 
@@ -316,13 +316,13 @@ describe('agents created by the Lead', () => {
     expect(pastes('lead')[0]!.data).toContain('recusou')
   })
 
-  it(`stops at ${MAX_CREATED}, counting the ones still waiting`, async () => {
+  it('has no limit, and each one still waits for the user', async () => {
     asLead()
     void create()
     approve('n1')
-    for (let i = 1; i < MAX_CREATED; i++) void create()
-    expect(requests).toHaveLength(MAX_CREATED - 1)
-    expect(await create()).toMatchObject({ ok: false, error: expect.stringContaining('Limite') })
+    for (let i = 0; i < 12; i++) void create()
+    expect(requests).toHaveLength(12)
+    expect(graph.nodes.filter((n) => n.kind === 'terminal' && n.createdBy === 'lead')).toHaveLength(1)
   })
 
   it('drops the request when the Lead closes', async () => {

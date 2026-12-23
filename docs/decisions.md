@@ -127,3 +127,7 @@ O Windows procura um nome solto primeiro na pasta atual, que pode ser a do proje
 ## 2026-12-23: o que a segurança não cobre
 
 A cópia separada organiza o trabalho, não é uma prisão: o agente roda com as permissões do usuário. Qualquer programa do mesmo usuário lê `~/.orquestra` e o token de um terminal. O fuse `runAsNode` fica ligado porque o `orq` depende dele, e o de inspeção porque os testes dependem.
+
+## 2026-12-23: sem limite de agentes por Líder
+
+A pedido do usuário, saiu o limite de 4. O controle do gasto é o ok que cada agente exige antes de nascer. Agente criado por um Líder continua sem poder criar outros.

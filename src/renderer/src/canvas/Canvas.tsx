@@ -108,7 +108,7 @@ export function Canvas() {
       <Background variant={BackgroundVariant.Dots} gap={24} size={2} color="rgb(var(--fg) / 0.08)" />
       {nodes.length === 0 && <EmptyHint />}
       <ZoomControls />
-      <Panel position="top-right" className="flex w-[380px] max-w-[calc(100%-30px)] flex-col gap-3">
+      <Panel position="top-right" className="nowheel flex max-h-[calc(100%-30px)] w-[380px] max-w-[calc(100%-30px)] flex-col gap-3 overflow-y-auto">
         <SpawnRequests />
         <AwayPanel />
       </Panel>
