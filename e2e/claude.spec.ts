@@ -1,11 +1,12 @@
 import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
-import { launch, sandbox, useTerminal } from './helpers'
+import { launch, sandbox, terminalNode, useTerminal } from './helpers'
 
 /**
  * Uses the real `claude` and spends tokens, so it only runs on request: ORQ_E2E_CLAUDE=1.
- * It never answers a permission or trust prompt.
+ * It never answers a permission or trust prompt. On macOS, also set ORQ_E2E_ROOT to a folder inside
+ * one Claude Code trusts (e.g. `test-results` of this repository) and ORQ_E2E_PROJECT to a trusted project.
  */
 test.skip(!process.env.ORQ_E2E_CLAUDE, 'set ORQ_E2E_CLAUDE=1 to run against the real Claude Code')
 
@@ -17,8 +18,8 @@ test('a message reaches a real Claude, whose state follows its hooks', async () 
   const project = process.env.ORQ_E2E_PROJECT ?? box.project
   process.env.ANTHROPIC_MODEL ??= 'haiku'
   const { app, page } = await launch(home, project)
-  const claude = page.locator('.react-flow__node-terminal').filter({ hasText: 'Claude 1' })
-  const shell = page.locator('.react-flow__node-terminal').filter({ hasText: 'Terminal 1' })
+  const claude = terminalNode(page, 'Claude 1')
+  const shell = terminalNode(page, 'Terminal 1')
   const shot = (name: string) => page.screenshot({ path: `test-results/claude-${name}.png` })
   const fit = async () => {
     await page.getByRole('button', { name: 'Ver tudo' }).click()
@@ -87,7 +88,7 @@ test('a real Lead asks for an agent, hands it a task and gets the answer', async
   )
   const { app, page } = await launch(home, project)
   const terminals = page.locator('.react-flow__node-terminal')
-  const lead = terminals.filter({ hasText: 'Chefe' })
+  const lead = terminalNode(page, 'Chefe')
   const shot = (name: string) => page.screenshot({ path: `test-results/real-lead-${name}.png` })
   const log = async () => {
     const [id] = await readdir(join(home, 'workspaces'))

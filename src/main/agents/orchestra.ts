@@ -2,9 +2,14 @@ import { join } from 'node:path'
 import type { AgentState } from '@shared/agents'
 import { ROLES, type RoleId } from '@shared/roles'
 import { writeFileAtomic } from '../store/atomic'
+import { isAtLeast } from './claude'
 
-/** Which Claude Code hooks report which state. Terminal text is never read to guess it. */
-const HOOKS: { event: string; matcher?: string }[] = [
+/**
+ * Which Claude Code hooks report which state. Terminal text is never read to guess it.
+ * `since` marks events newer versions added: an older Claude stops at every start to warn about an
+ * event it does not know, so those are left out unless the installed version has them.
+ */
+const HOOKS: { event: string; matcher?: string; since?: string }[] = [
   { event: 'SessionStart' },
   { event: 'UserPromptSubmit' },
   { event: 'PreToolUse', matcher: 'AskUserQuestion' },
@@ -14,14 +19,18 @@ const HOOKS: { event: string; matcher?: string }[] = [
   { event: 'PostToolUseFailure' },
   { event: 'Stop' },
   { event: 'StopFailure' },
-  { event: 'Interrupt' },
+  { event: 'Interrupt', since: '2.1.335' },
 ]
 
-/** The settings file only reports state: `orq hook` prints nothing and always succeeds. */
-export function hookSettings(): object {
+/**
+ * The settings file only reports state: `orq hook` prints nothing and always succeeds.
+ * `version` is the installed Claude Code; unknown, only the events every version has go in.
+ */
+export function hookSettings(version: string | null): object {
+  const known = HOOKS.filter(({ since }) => !since || (version !== null && isAtLeast(version, since)))
   return {
     hooks: Object.fromEntries(
-      HOOKS.map(({ event, matcher }) => [
+      known.map(({ event, matcher }) => [
         event,
         [{ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command: `orq hook ${event}`, timeout: 5 }] }],
       ]),
@@ -29,9 +38,9 @@ export function hookSettings(): object {
   }
 }
 
-export async function writeHookSettings(home: string): Promise<string> {
+export async function writeHookSettings(home: string, version: string | null): Promise<string> {
   const path = join(home, 'claude-hooks.json')
-  await writeFileAtomic(path, `${JSON.stringify(hookSettings(), null, 2)}\n`)
+  await writeFileAtomic(path, `${JSON.stringify(hookSettings(version), null, 2)}\n`)
   return path
 }
 

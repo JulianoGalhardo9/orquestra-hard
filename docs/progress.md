@@ -2,7 +2,7 @@
 
 Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada fase.
 
-## Onde estamos (2026-12-23)
+## Onde estamos (2026-12-24)
 
 - **Fase 0 e Fase 1**: concluídas.
 - **Fase 2, orquestra**: concluída. Dois Claudes reais trocaram três `ask`/`reply` no Windows (visto no `messages.jsonl`).
@@ -11,21 +11,9 @@ Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada f
 - **Fase 5, expansão**: em andamento. Prontos: Líder cria agentes com aprovação e o resumo de ausência. Faltam os adaptadores Codex e Gemini, que dependem de instalar essas CLIs para testar.
 - **Revisão de segurança**: feita em 2026-12-23, com testes de ataque (`e2e/security.spec.ts` e casos hostis em `worktree`, `router`, `text`). Só no Windows; `chmod` da pasta do app no macOS não foi testado. O `npm audit` acusa 10 avisos no electron-builder, usado só para empacotar e ainda sem correção compatível; o que vai no app tem 0.
 - **Líder real**: visto no Windows em 2026-12-23. Um Claude (Haiku) pediu um Revisor, passou a tarefa após o ok e recebeu a resposta (`e2e/claude.spec.ts`).
+- **macOS**: verificado em 2026-12-24. Suíte completa e os dois testes com Claude real passam (Claude Code 2.1.308). Dois problemas achados aqui e corrigidos: o hook `Interrupt` travava versões antigas do Claude numa tela de aviso, e o "Mudanças" podia ignorar uma edição do mesmo tamanho (racy git).
+- **GitHub**: configurado em 2026-12-24. Relato privado de falhas, descrição, tags e regra "Protect main" (sem exclusão nem force push; push direto continua liberado).
 - **Próximo passo**: adaptadores Codex e Gemini.
-
-## Pendências: configurar o repositório no GitHub
-
-Para o Claude que continuar daqui: ajude o Juliano a terminar isto, com o ok dele, e apague esta seção no fim. Só a conta dona do repositório (`JulianoGalhardo9`) consegue; em outra, o GitHub responde 404.
-
-1. Confira a conta: `gh api repos/JulianoGalhardo9/orquestra-hard --jq .permissions.admin` deve dar `true`. Senão, `gh auth login --web` com a conta certa aberta no navegador.
-2. Relato privado de falhas (o mais importante: o `SECURITY.md` já aponta para ele):
-   `gh api -X PUT repos/JulianoGalhardo9/orquestra-hard/private-vulnerability-reporting`
-3. Descrição e tags:
-   `gh repo edit JulianoGalhardo9/orquestra-hard --description "Orquestre agentes de IA de código num canvas infinito: cada agente é um terminal real, e uma linha entre dois deixa que conversem." --add-topic ai-agents,claude-code,electron,react,typescript,terminal,canvas,developer-tools,multi-agent`
-4. Proteger a `main` contra exclusão e reescrita: Settings → Rules → Rulesets, na branch padrão, com "Restrict deletions" e "Block force pushes". Não exija pull request: ele envia direto para a `main`.
-5. Conferir o teste do macOS em Actions. Em 2026-12-23 ele não rodou, por falta de máquina livre no GitHub; o do Windows passou. Se falhar de verdade, corrija: essas versões nunca foram testadas no macOS.
-
-Antes do primeiro commit em outro computador, confira se `git config user.email` mostra o e-mail pessoal usado no histórico.
 
 ## O que já funciona
 
@@ -49,15 +37,15 @@ Antes do primeiro commit em outro computador, confira se `git config user.email`
 
 | Item | macOS | Windows |
 |---|---|---|
-| `npm run check` | não rodado na Fase 2 | passa |
-| `npm run test:e2e` (16 testes) | não rodado na Fase 2 | passa |
-| `orq` pelo PowerShell (nota e perda de acesso) | não testado | passa no teste do app |
-| Entrega de mensagem a um Claude real | não testado | visto em uso real |
-| Worktree: trazer, conflito, descartar, remover | não testado | passa com git real |
-| `orq create`: pedir, recusar, aprovar | não testado | passa com um shell no papel de Líder; não visto com Claude real |
-| Processos encerrados ao fechar o app | não testado | passa (terminal comum) |
-| `ask` e `reply` | só testes unitários | vistos em uso real |
-| Limite de saltos, pausa, hook `Interrupt` | só testes unitários | só testes unitários |
+| `npm run check` | passa | passa |
+| `npm run test:e2e` (20 testes) | passa | passa |
+| `orq` pelo PowerShell (nota e perda de acesso) | não se aplica (zsh passa no teste do app) | passa no teste do app |
+| Entrega de mensagem a um Claude real | passa (`e2e/claude.spec.ts`) | visto em uso real |
+| Worktree: trazer, conflito, descartar, remover | passa com git real | passa com git real |
+| `orq create`: pedir, recusar, aprovar | passa, também com Claude real | passa com um shell no papel de Líder; não visto com Claude real |
+| Processos encerrados ao fechar o app | passa (terminal comum) | passa (terminal comum) |
+| `ask` e `reply` | vistos com Claude real (Líder e Revisor) | vistos em uso real |
+| Limite de saltos, pausa, hook `Interrupt` | só testes unitários (`Interrupt` só entra com Claude Code 2.1.335 ou mais novo) | só testes unitários |
 | `npm run build` | não rodado | gera a pasta `release/win-unpacked`, sem instalador |
 | Testes do app no app empacotado | não rodado | passa |
 
@@ -65,6 +53,9 @@ Antes do primeiro commit em outro computador, confira se `git config user.email`
 
 Automático (gasta tokens, pede uma pasta já confiada):
 `ORQ_E2E_CLAUDE=1 ORQ_E2E_PROJECT=<pasta> npx playwright test claude`
+
+No macOS a pasta temporária fica fora da pasta do usuário, então o Claude para na pergunta de confiança. Aponte também `ORQ_E2E_ROOT` para dentro de uma pasta confiada, por exemplo:
+`ORQ_E2E_CLAUDE=1 ORQ_E2E_PROJECT="$PWD" ORQ_E2E_ROOT="$PWD/test-results/trusted" npx playwright test claude`
 
 ## Começar numa máquina nova
 

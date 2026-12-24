@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { claudeArgs, claudeExecutable, hasClaudeSession, isInheritedClaudeSessionVar } from './claude'
+import { claudeArgs, claudeExecutable, hasClaudeSession, isAtLeast, isInheritedClaudeSessionVar, parseVersion } from './claude'
 
 const id = '6f1c2b8e-3d4a-4f5b-9c6d-7e8f9a0b1c2d'
 let config: string
@@ -52,5 +52,19 @@ describe('isInheritedClaudeSessionVar', () => {
     for (const key of ['CLAUDE_CONFIG_DIR', 'ANTHROPIC_API_KEY', 'PATH', 'HOME']) {
       expect(isInheritedClaudeSessionVar(key)).toBe(false)
     }
+  })
+})
+
+describe('Claude Code version', () => {
+  it('reads the version out of `claude --version`', () => {
+    expect(parseVersion('2.1.308 (Claude Code)\n')).toBe('2.1.308')
+    expect(parseVersion('command not found')).toBeNull()
+  })
+
+  it('compares part by part, not as text', () => {
+    expect(isAtLeast('2.1.335', '2.1.335')).toBe(true)
+    expect(isAtLeast('2.1.1000', '2.1.335')).toBe(true)
+    expect(isAtLeast('2.1.308', '2.1.335')).toBe(false)
+    expect(isAtLeast('3.0.0', '2.9.999')).toBe(true)
   })
 })

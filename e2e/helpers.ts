@@ -3,9 +3,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
 
-/** A throwaway app home and project folder, so tests never touch the real ~/.orquestra. */
+/**
+ * A throwaway app home and project folder, so tests never touch the real ~/.orquestra.
+ * ORQ_E2E_ROOT puts it inside a folder Claude Code already trusts: on macOS the temp folder is
+ * outside the user's home, so a real Claude would stop at its trust prompt.
+ */
 export async function sandbox(): Promise<{ home: string; project: string }> {
-  const root = await mkdtemp(join(tmpdir(), 'orq-e2e-'))
+  const base = process.env.ORQ_E2E_ROOT ?? tmpdir()
+  await mkdir(base, { recursive: true })
+  const root = await mkdtemp(join(base, 'orq-e2e-'))
   const project = join(root, 'demo-project')
   await mkdir(project)
   return { home: join(root, 'home'), project }
@@ -35,11 +41,15 @@ export const zoomLabel = (page: Page) => page.getByTitle('Voltar para 100%')
 /** What the terminals show. xterm draws text, so it can be read at any zoom. */
 export const screenText = (page: Page) => page.locator('.xterm-rows')
 
+/** A terminal node by the name in its header. Its screen may show other names, e.g. a sender's. */
+export const terminalNode = (page: Page, name: string) =>
+  page.locator('.react-flow__node-terminal').filter({ has: page.locator('.node-drag-handle').getByText(name, { exact: true }) })
+
 /** Gives a terminal the keyboard at the current zoom, or at 100% when it is too small. */
 export async function useTerminal(page: Page, name: string) {
   const use = page.getByRole('button', { name: `Usar ${name}`, exact: true })
   if (await use.isVisible()) await use.click()
-  else await page.locator('.react-flow__node-terminal').filter({ hasText: name }).locator('.xterm-screen').click()
+  else await terminalNode(page, name).locator('.xterm-screen').click()
   await page.waitForTimeout(500)
 }
 

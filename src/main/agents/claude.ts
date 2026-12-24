@@ -1,7 +1,7 @@
 import { access, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { AGENT_ENV, findExecutable } from '../platform'
+import { AGENT_ENV, findExecutable, runFile } from '../platform'
 import type { LaunchCommand } from './types'
 
 /** Where Claude Code keeps its transcripts. Only file names are looked at, never contents. */
@@ -54,6 +54,27 @@ export async function claudeExecutable(env?: NodeJS.ProcessEnv): Promise<string>
       throw new Error('Esta instalação do Claude Code não pode ser aberta com segurança. Instale a versão nativa do `claude` para Windows.')
     },
   )
+}
+
+/** Reads "2.1.308" out of `claude --version`; null when there is no version in it. */
+export function parseVersion(output: string): string | null {
+  return /\b(\d+\.\d+\.\d+)\b/.exec(output)?.[1] ?? null
+}
+
+/** True when `version` is `min` or newer. */
+export function isAtLeast(version: string, min: string): boolean {
+  const a = version.split('.').map(Number)
+  const b = min.split('.').map(Number)
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0)
+  }
+  return true
+}
+
+/** The installed Claude Code version; null when it is missing or does not say. */
+export async function claudeVersion(): Promise<string | null> {
+  const file = await claudeExecutable().catch(() => null)
+  return file ? parseVersion(await runFile(file, ['--version'], 10_000)) : null
 }
 
 /** Starts a new Claude Code session, or resumes it when it already has a conversation. */
