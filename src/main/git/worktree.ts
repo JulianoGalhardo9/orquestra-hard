@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { access, copyFile, lstat, mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises'
+import { access, copyFile, lstat, mkdir, readdir, readFile, realpath, rm, stat, utimes } from 'node:fs/promises'
 import { dirname, join, relative, resolve } from 'node:path'
 import type { ChangedFile, WorktreeChanges } from '@shared/ipc'
 import { findExecutable } from '../platform'
@@ -259,6 +259,10 @@ async function snapshot({ dir, admin, env: base }: Copy): Promise<string> {
   const env = { ...base, GIT_INDEX_FILE: temporary }
   try {
     await copyFile(index, temporary)
+    // The copy keeps the index's own time. Git rereads any file not older than its index; with a
+    // fresh time, a same-size edit made in the same tick as the checkout would be taken as unchanged.
+    const { atime, mtime } = await stat(index)
+    await utimes(temporary, atime, mtime)
     await git(dir, ['add', '--all'], { env })
     return await text(dir, ['write-tree'], { env })
   } finally {

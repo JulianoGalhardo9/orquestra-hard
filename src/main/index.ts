@@ -19,7 +19,7 @@ import {
 } from '@shared/ipc'
 import { workspaceSchema, type Workspace } from '@shared/workspace'
 import { APP_URL, registerAppScheme, serveApp } from './appProtocol'
-import { claudeLaunch } from './agents/claude'
+import { claudeLaunch, claudeVersion } from './agents/claude'
 import { cliLaunch, PLAIN_CLIS } from './agents/cli'
 import { agentPrompt, stateFromHook, writeHookSettings } from './agents/orchestra'
 import { shellLaunch } from './agents/shell'
@@ -347,7 +347,7 @@ void app.whenReady().then(async () => {
   const { address } = await startBus(home, onBusRequest)
   // Notes and messages are the user's only. Windows already keeps the profile folder private.
   if (!isWindows) await chmod(home, 0o700)
-  orchestra = { address, bin: await installShims(home), settings: await writeHookSettings(home) }
+  orchestra = { address, bin: await installShims(home), settings: await writeHookSettings(home, await claudeVersion()) }
   // The default menu has hidden shortcuts that zoom the whole window or reload it, which would
   // close every terminal. macOS keeps it: copy and paste depend on it there.
   if (!isMac) Menu.setApplicationMenu(null)

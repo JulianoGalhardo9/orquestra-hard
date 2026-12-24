@@ -173,6 +173,8 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - **Fechar o PTY uma vez só**: no Windows, um segundo `kill()` no mesmo ConPTY corrompe a memória e derruba o app. Passe sempre pelo `PtyManager`.
 - **Foco**: elemento com `visibility: hidden` não recebe foco. Para esconder o terminal sem perder o teclado, use opacidade.
 - **Ambiente herdado**: aberto de dentro de um Claude Code, o app herda `CLAUDE_CODE_*`. O PTY remove essas variáveis (`isInheritedClaudeSessionVar`); sem isso o Claude interno não salva a conversa.
+- **Versões do Claude Code**: hook que a versão instalada não conhece trava o início numa tela de aviso. Evento novo entra em `HOOKS` com `since` (`src/main/agents/orchestra.ts`).
+- **Índice do git copiado**: preserve a data do arquivo (`utimes`), ou o git confia em dados velhos e ignora edições do mesmo tamanho.
 - **Testes do app**: use `ORQ_HOME` temporário e `--workspace=<pasta>` (veja `e2e/helpers.ts`). Nunca rode testes contra o `~/.orquestra` real.
 - **Electron**: desde a 45 ele baixa o binário só no primeiro `require`. O `postinstall` força esse download.
 - **Diferenças de sistema**: ficam em `src/main/platform.ts`. Código para Windows sem teste numa máquina Windows é marcado como não testado.

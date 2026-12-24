@@ -131,3 +131,11 @@ A cópia separada organiza o trabalho, não é uma prisão: o agente roda com as
 ## 2026-12-23: sem limite de agentes por Líder
 
 A pedido do usuário, saiu o limite de 4. O controle do gasto é o ok que cada agente exige antes de nascer. Agente criado por um Líder continua sem poder criar outros.
+
+## 2026-12-24: hooks conforme a versão instalada do Claude Code
+
+Uma versão do Claude que não conhece um evento de hook para a cada início numa tela de aviso. O app lê `claude --version` ao abrir e só registra eventos que ela tem; o `Interrupt` entra a partir da 2.1.335. Sem versão conhecida, ele fica de fora: perder o aviso de interrupção é melhor que travar o agente.
+
+## 2026-12-24: a cópia do índice mantém a data original
+
+O "Mudanças" monta a árvore da cópia com um índice temporário. Com a data de agora, o git deixava de reler um arquivo editado com o mesmo tamanho no mesmo instante do checkout e o dava como inalterado (racy git). A cópia agora recebe a data do índice original.
