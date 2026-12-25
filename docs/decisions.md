@@ -147,3 +147,7 @@ O app roda num contêiner Linux (Electron empacotado com `electron-builder --lin
 ## 2026-12-25: shell sem `-l` no Linux
 
 No Debian, o `/etc/profile` refaz o PATH do zero e tirava o `orq`, que o app põe na frente do PATH. No macOS o `path_helper` preserva o que já estava lá. No Linux o shell abre interativo e sem login, como nos terminais Linux comuns.
+
+## 2026-12-25: o Claude Code fica fora da imagem Docker
+
+O Claude Code não é open source. Instalado na construção, ele ia junto em qualquer imagem publicada. Agora o `docker/start.sh` o instala do npm no primeiro início, no volume do usuário (`NPM_CONFIG_PREFIX` em `~/.local`), e ele se atualiza ali. A imagem só leva software aberto. Por isso o app só consulta o shell de login para achar o PATH no macOS: no Linux o perfil do Debian reescreveria o PATH e perderia essa pasta.

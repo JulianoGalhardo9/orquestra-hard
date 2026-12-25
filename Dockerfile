@@ -19,10 +19,6 @@ RUN apt-get update \
     libasound2 libatk-bridge2.0-0 libgbm1 libgtk-3-0 libnss3 libxss1 libxtst6 \
   && rm -rf /var/lib/apt/lists/*
 
-# Downloaded when the image is built, on the computer of whoever builds it.
-ARG CLAUDE_CODE_VERSION=latest
-RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" && npm cache clean --force
-
 # On Linux the user must match the owner of the mounted projects, or the agents cannot write.
 ARG UID=1000
 RUN if [ "$UID" != 1000 ]; then usermod --uid "$UID" node && chown -R node /home/node; fi
@@ -37,8 +33,9 @@ COPY --from=build /app /opt/orquestra
 COPY docker/openbox.xml /etc/orquestra/openbox.xml
 COPY --chmod=755 docker/start.sh /usr/local/bin/orquestra
 
-# The image is replaced to update, never from inside.
-ENV DISABLE_AUTOUPDATER=1 SHELL=/bin/bash LANG=C.UTF-8
+# Claude Code is not open source, so the image does not carry it: docker/start.sh installs it from
+# npm into the home volume, on the computer of whoever runs the container, and it updates itself there.
+ENV NPM_CONFIG_PREFIX=/home/node/.local PATH=/home/node/.local/bin:$PATH SHELL=/bin/bash LANG=C.UTF-8
 USER node
 WORKDIR /projects
 EXPOSE 6080

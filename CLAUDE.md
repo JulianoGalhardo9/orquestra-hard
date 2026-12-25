@@ -170,7 +170,7 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - **xterm com zoom**: o terminal é desenhado uma vez, como texto (renderizador DOM), e o canvas só o escala: nítido e sem redesenho. O xterm mede o mouse em pixels da tela, então `scaleMouse` corrige a posição.
 - **WebGL**: não use o addon do xterm. Ele desenha um bitmap, que borra e pula quando o canvas muda de zoom.
 - **node-pty** é módulo nativo: recompile para a versão do Electron e deixe fora do asar.
-- **PATH**: no macOS, um `.app` aberto pelo Finder não herda o PATH do shell. Resolva pelo shell de login ao iniciar. No Windows não é preciso.
+- **PATH**: no macOS, um `.app` aberto pelo Finder não herda o PATH do shell. Resolva pelo shell de login ao iniciar, só no macOS. No Windows não é preciso, e no Linux (Docker) o perfil do Debian reescreveria o PATH.
 - **Teclado e scroll**: com o terminal em foco, teclas e scroll são dele. Atalhos do app usam `⌘` no macOS e `Ctrl` no Windows (`src/renderer/src/lib/keys.ts`).
 - **Processos órfãos**: ao fechar, encerre a árvore inteira de cada PTY: grupo de processos no macOS, `taskkill /T` no Windows.
 - **Fechar o PTY uma vez só**: no Windows, um segundo `kill()` no mesmo ConPTY corrompe a memória e derruba o app. Passe sempre pelo `PtyManager`.
@@ -180,6 +180,8 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - **Índice do git copiado**: preserve a data do arquivo (`utimes`), ou o git confia em dados velhos e ignora edições do mesmo tamanho.
 - **Shell no Linux (Docker)**: o `/etc/profile` refaz o PATH e apagaria o `orq`. No Linux o shell abre sem `-l` (`defaultShellArgs`).
 - **Teclado pelo VNC**: o clique chega ao app um instante depois. Testes que digitam logo após clicar perdem as primeiras teclas.
+- **Foco depois de uma animação**: quem espera o canvas se mover antes de dar o foco só o dá se ninguém o pegou no meio tempo; senão rouba o teclado de quem acabou de abrir uma nota.
+- **Pastas temporárias nos testes**: cada teste apaga o que cria. Os do app ficam numa pasta por rodada, apagada no fim (`e2e/global-setup.ts`).
 - **Testes do app**: use `ORQ_HOME` temporário e `--workspace=<pasta>` (veja `e2e/helpers.ts`). Nunca rode testes contra o `~/.orquestra` real.
 - **Electron**: desde a 45 ele baixa o binário só no primeiro `require`. O `postinstall` força esse download.
 - **Diferenças de sistema**: ficam em `src/main/platform.ts`. Código para Windows sem teste numa máquina Windows é marcado como não testado.

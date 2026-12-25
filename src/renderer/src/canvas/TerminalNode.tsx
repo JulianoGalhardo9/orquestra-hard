@@ -151,6 +151,7 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
    */
   const focusTerminal = useCallback(async () => {
     termRef.current?.focus()
+    const before = document.activeElement
     const w = width ?? 0
     const h = height ?? 0
     await setCenter(positionAbsoluteX + w / 2, positionAbsoluteY + h / 2, {
@@ -158,7 +159,9 @@ export function TerminalNode({ id, data, selected, positionAbsoluteX, positionAb
       duration: prefersReducedMotion() ? 0 : 300,
     })
     await setViewport(snapViewport(getViewport()))
-    termRef.current?.focus()
+    // The move can end late, e.g. after the user opened a note: whoever took the keyboard keeps it.
+    const now = document.activeElement
+    if (!now || now === document.body || now === before) termRef.current?.focus()
   }, [setCenter, setViewport, getViewport, positionAbsoluteX, positionAbsoluteY, width, height])
 
   useEffect(() => {

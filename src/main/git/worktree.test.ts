@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { Worktrees } from './worktree'
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 30_000 })
@@ -15,9 +15,21 @@ const NODE = '11111111-2222-4333-8444-555555555555'
 const run = promisify(execFile)
 const read = (path: string) => readFile(path, 'utf8')
 
+/** Every folder the tests make, deleted when the file is done. The tests run at once, so no single one can clean up. */
+const made: string[] = []
+async function tempDir(prefix: string): Promise<string> {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), prefix)))
+  made.push(dir)
+  return dir
+}
+afterAll(async () => {
+  // git on Windows may still hold a file for a moment.
+  await Promise.all(made.map((dir) => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })))
+})
+
 /** Each test has its own repository, so they can all run at once: git is slow to start on Windows. */
 async function setup(autocrlf: 'true' | 'false' = 'false') {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'orq-git-')))
+  const root = await tempDir('orq-git-')
   const project = join(root, 'project')
   await mkdir(project)
   const git = async (...args: string[]) => (await run('git', args, { cwd: project })).stdout.trim()
@@ -166,7 +178,7 @@ describe('Worktrees', () => {
 
   it.concurrent('is not offered without a commit', async () => {
     const { trees } = await setup()
-    const empty = await mkdtemp(join(tmpdir(), 'orq-empty-'))
+    const empty = await tempDir('orq-empty-')
     expect(await trees.supported(empty)).toBe(false)
     await expect(trees.ensure(empty, WS, NODE)).rejects.toThrow(/repositório git/)
   })

@@ -9,7 +9,7 @@ import { _electron as electron, type ElectronApplication, type Page } from '@pla
  * outside the user's home, so a real Claude would stop at its trust prompt.
  */
 export async function sandbox(): Promise<{ home: string; project: string }> {
-  const base = process.env.ORQ_E2E_ROOT ?? tmpdir()
+  const base = process.env.ORQ_E2E_ROOT ?? process.env.ORQ_E2E_RUN ?? tmpdir()
   await mkdir(base, { recursive: true })
   const root = await mkdtemp(join(base, 'orq-e2e-'))
   const project = join(root, 'demo-project')

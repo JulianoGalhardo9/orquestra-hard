@@ -16,7 +16,8 @@ async function until(what, check, seconds = 40) {
   }
   throw new Error(`Timed out: ${what}`)
 }
-const link = (id) => until('link', () => docker(['logs', id]).match(/http:\/\/localhost:\S+/)?.[0])
+// The first start installs Claude Code before showing the link, so it may take a few minutes.
+const link = (id) => until('link', () => docker(['logs', id]).match(/http:\/\/localhost:\S+/)?.[0], 300)
 const connected = (page) => page.evaluate(() => document.documentElement.classList.contains('noVNC_connected'))
 
 mkdirSync('test-results', { recursive: true })

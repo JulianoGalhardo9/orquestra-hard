@@ -3,6 +3,16 @@
 set -eu
 umask 077
 
+# Claude Code is not open source and does not come in the image: the first start installs it from
+# npm into the home volume. Without it the app still opens, with plain terminals.
+if ! command -v claude > /dev/null 2>&1; then
+  echo 'Instalando o Claude Code (só na primeira vez)...'
+  mkdir -p "$NPM_CONFIG_PREFIX"
+  if ! npm install -g --no-fund --no-audit --no-update-notifier --loglevel=error "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION:-latest}"; then
+    echo 'Não foi possível instalar o Claude Code. O app abre sem ele: confira a internet e inicie de novo.' >&2
+  fi
+fi
+
 # `docker compose run --rm orquestra login`: signs in to Claude Code from the computer's terminal,
 # where the link and the code can be copied. The login stays in the home volume the app uses.
 if [ "${1:-}" = login ]; then

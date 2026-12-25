@@ -9,6 +9,8 @@ services:
       # Empty: a new password at each start, shown in the log.
       ORQ_PASSWORD: ${ORQ_PASSWORD:-}
       ORQ_PORT: ${ORQ_PORT:-6080}
+      # Installed into the home volume at the first start; later it updates itself.
+      CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-latest}
     ports:
       # Only this computer. Never publish it to the network: it controls the terminals.
       - 127.0.0.1:${ORQ_PORT:-6080}:6080

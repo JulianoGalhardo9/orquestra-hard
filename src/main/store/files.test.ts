@@ -1,19 +1,24 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { listFolder } from './files'
 
+let root: string
 let project: string
 
 beforeEach(async () => {
-  const root = await mkdtemp(join(tmpdir(), 'orq-files-'))
+  root = await mkdtemp(join(tmpdir(), 'orq-files-'))
   project = join(root, 'project')
   await mkdir(join(project, 'src'), { recursive: true })
   await mkdir(join(project, '.git'))
   await mkdir(join(root, 'project-secret'))
   await writeFile(join(project, 'a.txt'), '')
   await writeFile(join(project, 'src', 'main.ts'), '')
+})
+
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true })
 })
 
 describe('listFolder', () => {

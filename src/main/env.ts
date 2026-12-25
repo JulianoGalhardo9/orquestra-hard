@@ -1,4 +1,4 @@
-import { isWindows, loginShellCommand, runFile } from './platform'
+import { isMac, loginShellCommand, runFile } from './platform'
 
 const MARKER = '__ORQ_PATH__'
 
@@ -13,10 +13,11 @@ export function extractPath(output: string): string | null {
 
 /**
  * An app opened from Finder gets a bare PATH, so `claude` and friends are missing.
- * Ask the login shell for the real one and adopt it. Windows already hands apps the full PATH.
+ * Ask the login shell for the real one and adopt it. Windows already hands apps the full PATH, and
+ * on Linux (the Docker image) the entrypoint sets it: Debian's login profile would rebuild it.
  */
 export async function resolveLoginPath(): Promise<void> {
-  if (isWindows) return
+  if (!isMac) return
   const { file, args } = loginShellCommand(`printf '%s%s%s' '${MARKER}' "$PATH" '${MARKER}'`)
   const path = extractPath(await runFile(file, args, 5000))
   if (path) process.env.PATH = path

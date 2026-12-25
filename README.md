@@ -49,14 +49,15 @@ docker compose up
 ```
 
 1. A primeira construção leva alguns minutos e precisa de uns 8 GB livres.
-2. O `login` entra no Claude Code pelo seu terminal: abra o link que ele mostra, autorize e cole o código de volta. Ele fica salvo no volume do contêiner, então só é preciso uma vez. Sem ele, o app abre, mas os agentes Claude pedem login.
-3. O `up` mostra um link `http://localhost:6080/vnc.html#...` com a senha. Abra-o no navegador.
-4. Os agentes só enxergam a pasta `projects/` deste repositório, que aparece como `/projects` no app. Para usar outra pasta, rode com `ORQ_PROJECTS=/caminho/da/pasta docker compose up`.
-5. Para parar: `Ctrl+C` no terminal onde rodou o compose, ou `docker compose down`.
+2. O Claude Code não vem dentro da imagem, porque não é open source. O primeiro `login` ou `up` o baixa do npm para o volume do contêiner, então essa primeira vez precisa de internet e demora um pouco mais. Depois ele se atualiza sozinho.
+3. O `login` entra no Claude Code pelo seu terminal: abra o link que ele mostra, autorize e cole o código de volta. Ele fica salvo no volume do contêiner, então só é preciso uma vez. Sem ele, o app abre, mas os agentes Claude pedem login.
+4. O `up` mostra um link `http://localhost:6080/vnc.html#...` com a senha. Abra-o no navegador.
+5. Os agentes só enxergam a pasta `projects/` deste repositório, que aparece como `/projects` no app. Para usar outra pasta, rode com `ORQ_PROJECTS=/caminho/da/pasta docker compose up`.
+6. Para parar: `Ctrl+C` no terminal onde rodou o compose, ou `docker compose down`.
 
 No Linux, os arquivos dos projetos precisam ser do mesmo usuário do contêiner. Antes do primeiro `up`, rode `echo "ORQ_UID=$(id -u)" > .env`.
 
-Opções no `.env` ou na linha de comando: `ORQ_PORT` (porta, padrão 6080), `ORQ_PASSWORD` (senha fixa de 8 ou mais caracteres; vazia, uma nova a cada início) e `ORQ_PROJECTS` (pasta dos projetos).
+Opções no `.env` ou na linha de comando: `ORQ_PORT` (porta, padrão 6080), `ORQ_PASSWORD` (senha fixa de 8 ou mais caracteres; vazia, uma nova a cada início) e `ORQ_PROJECTS` (pasta dos projetos) e `CLAUDE_CODE_VERSION` (versão do Claude Code instalada na primeira vez; padrão, a mais recente).
 
 A tela só abre neste computador (`127.0.0.1`) e com a senha. Quem a abre controla os terminais: não publique essa porta na rede.
 
