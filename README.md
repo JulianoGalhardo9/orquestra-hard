@@ -26,9 +26,7 @@ App desktop que orquestra agentes de IA de código num canvas infinito. Cada age
 - [Atalhos](#atalhos)
 - [Onde ficam os dados](#onde-ficam-os-dados)
 - [Segurança](#segurança)
-- [Problemas comuns](#problemas-comuns)
 - [Desenvolvimento](#desenvolvimento)
-- [Roadmap](#roadmap)
 - [Licença e marcas](#licença-e-marcas)
 
 ## O que ele faz
@@ -235,18 +233,6 @@ Os agentes rodam com as **suas** permissões no computador. A cópia separada or
 
 Achou uma falha? Não abra uma issue pública: veja [SECURITY.md](SECURITY.md).
 
-## Problemas comuns
-
-| Problema | O que fazer |
-|---|---|
-| `npm install` falha na versão do Node | Use o Node 22.13+ ou o 24. As versões 23 e 25 não servem. |
-| "Claude Code não encontrado" | Instale o `claude`, faça login e confira se ele abre num terminal comum. Depois reabra o app. |
-| O agente não recebe mensagens | Confira se há uma linha entre os dois, se **Pausar tudo** está desligado e se o destino terminou o que fazia. |
-| **Mudanças** não aparece | O projeto precisa ser um repositório git com pelo menos um commit. |
-| Docker: porta 6080 ocupada | Rode com `ORQ_PORT=6081 docker compose up`. |
-| Docker no Linux: os agentes não conseguem gravar | Crie o `.env` com `ORQ_UID=$(id -u)` e rode `docker compose build` de novo. |
-| Docker: os agentes Claude pedem login | Rode `docker compose run --rm orquestra login` uma vez. |
-
 ## Desenvolvimento
 
 | Comando | O que faz |
@@ -271,16 +257,6 @@ src/
 Feito com Electron, React, TypeScript, Tailwind, React Flow, xterm.js e node-pty. As decisões de arquitetura ficam em [docs/decisions.md](docs/decisions.md), o estado de cada parte em [docs/progress.md](docs/progress.md), e as regras do projeto para quem usa Claude Code em [CLAUDE.md](CLAUDE.md).
 
 Contribuições são bem-vindas. Antes de abrir um pull request, rode `npm run check` e, se mexeu na interface, `npm run test:e2e`. Textos da interface em português; código e commits em inglês.
-
-## Roadmap
-
-- [x] Terminais reais num canvas com zoom, notas e sessões retomadas
-- [x] Agentes que conversam pelo `orq`, com papéis, estados e "Pausar tudo"
-- [x] macOS e Windows
-- [x] Cópia separada por agente, com revisão das mudanças
-- [x] Líder que pede agentes novos e resumo de quando você esteve fora
-- [x] Docker, com o app no navegador
-- [ ] Adaptadores para Codex e Gemini
 
 ## Licença e marcas
 
