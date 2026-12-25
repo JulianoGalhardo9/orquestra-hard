@@ -151,3 +151,7 @@ No Debian, o `/etc/profile` refaz o PATH do zero e tirava o `orq`, que o app põ
 ## 2026-12-25: o Claude Code fica fora da imagem Docker
 
 O Claude Code não é open source. Instalado na construção, ele ia junto em qualquer imagem publicada. Agora o `docker/start.sh` o instala do npm no primeiro início, no volume do usuário (`NPM_CONFIG_PREFIX` em `~/.local`), e ele se atualiza ali. A imagem só leva software aberto. Por isso o app só consulta o shell de login para achar o PATH no macOS: no Linux o perfil do Debian reescreveria o PATH e perderia essa pasta.
+
+## 2026-12-26: assinatura ad-hoc do app no macOS
+
+O `electron-builder` muda o binário ao aplicar os fuses e, sem certificado da Apple, não assinava o app de novo: nos Macs com chip Apple o sistema o encerrava na hora (código 137). Agora o build assina ad-hoc (`identity: '-'`) com o hardened runtime desligado, que só serve para notarização e cuja validação de bibliotecas barraria o `node-pty`. O app abre no Mac onde foi gerado; distribuir para outros Macs exigiria um Developer ID.

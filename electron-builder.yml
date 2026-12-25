@@ -20,6 +20,11 @@ electronFuses:
 mac:
   target: dir
   category: public.app-category.developer-tools
+  # No Developer ID: an ad-hoc signature, made after the fuses change the binary. Without it Apple
+  # Silicon kills the app at launch. The hardened runtime only matters for notarization, and its
+  # library validation would refuse node-pty under an ad-hoc signature.
+  identity: '-'
+  hardenedRuntime: false
 # No installer: the app runs straight from release/win-unpacked.
 win:
   target: dir

@@ -44,8 +44,8 @@ Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada f
 | Processos encerrados ao fechar o app | passa (terminal comum) | passa (terminal comum) |
 | `ask` e `reply` | vistos com Claude real (Líder e Revisor) | vistos em uso real |
 | Limite de saltos, pausa, hook `Interrupt` | só testes unitários (`Interrupt` só entra com Claude Code 2.1.335 ou mais novo) | só testes unitários |
-| `npm run build` | não rodado | gera a pasta `release/win-unpacked`, sem instalador |
-| Testes do app no app empacotado | não rodado | passa |
+| `npm run build` | gera `release/mac-arm64/Orquestra Hard.app`, com assinatura ad-hoc | gera a pasta `release/win-unpacked`, sem instalador |
+| Testes do app no app empacotado | passa (terminal, projeto, `orq`, cópia separada e segurança) | passa |
 
 ## Teste com o Claude real
 

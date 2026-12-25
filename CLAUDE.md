@@ -182,6 +182,7 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - **Teclado pelo VNC**: o clique chega ao app um instante depois. Testes que digitam logo após clicar perdem as primeiras teclas.
 - **Foco depois de uma animação**: quem espera o canvas se mover antes de dar o foco só o dá se ninguém o pegou no meio tempo; senão rouba o teclado de quem acabou de abrir uma nota.
 - **Pastas temporárias nos testes**: cada teste apaga o que cria. Os do app ficam numa pasta por rodada, apagada no fim (`e2e/global-setup.ts`).
+- **App do macOS**: sem assinatura válida, o Mac com chip Apple encerra o app ao abrir. O build assina ad-hoc (`electron-builder.yml`); confira com `codesign --verify --deep --strict`.
 - **Testes do app**: use `ORQ_HOME` temporário e `--workspace=<pasta>` (veja `e2e/helpers.ts`). Nunca rode testes contra o `~/.orquestra` real.
 - **Electron**: desde a 45 ele baixa o binário só no primeiro `require`. O `postinstall` força esse download.
 - **Diferenças de sistema**: ficam em `src/main/platform.ts`. Código para Windows sem teste numa máquina Windows é marcado como não testado.
