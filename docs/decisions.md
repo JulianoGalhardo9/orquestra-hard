@@ -139,3 +139,11 @@ Uma versão do Claude que não conhece um evento de hook para a cada início num
 ## 2026-12-24: a cópia do índice mantém a data original
 
 O "Mudanças" monta a árvore da cópia com um índice temporário. Com a data de agora, o git deixava de reler um arquivo editado com o mesmo tamanho no mesmo instante do checkout e o dava como inalterado (racy git). A cópia agora recebe a data do índice original.
+
+## 2026-12-25: Docker como outra forma de instalar
+
+O app roda num contêiner Linux (Electron empacotado com `electron-builder --linux dir`) e aparece no navegador por noVNC, sem precisar de servidor gráfico no computador. A porta só abre em `127.0.0.1` e com senha, porque quem vê a tela controla os terminais. O contêiner roda sem capacidades extras e com `no-new-privileges`, e os agentes só enxergam a pasta montada em `/projects`. O Chromium roda com `--no-sandbox`: o sandbox dele precisa de privilégios que um contêiner não deve ter, e o próprio contêiner faz esse isolamento.
+
+## 2026-12-25: shell sem `-l` no Linux
+
+No Debian, o `/etc/profile` refaz o PATH do zero e tirava o `orq`, que o app põe na frente do PATH. No macOS o `path_helper` preserva o que já estava lá. No Linux o shell abre interativo e sem login, como nos terminais Linux comuns.

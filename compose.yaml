@@ -1,0 +1,25 @@
+services:
+  orquestra:
+    build:
+      context: .
+      args:
+        UID: ${ORQ_UID:-1000}
+    image: orquestra-hard
+    environment:
+      # Empty: a new password at each start, shown in the log.
+      ORQ_PASSWORD: ${ORQ_PASSWORD:-}
+      ORQ_PORT: ${ORQ_PORT:-6080}
+    ports:
+      # Only this computer. Never publish it to the network: it controls the terminals.
+      - 127.0.0.1:${ORQ_PORT:-6080}:6080
+    volumes:
+      # Login of Claude Code, conversations and canvases.
+      - home:/home/node
+      # The only folder of your computer the agents see.
+      - ${ORQ_PROJECTS:-./projects}:/projects
+    shm_size: 1gb
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  home:

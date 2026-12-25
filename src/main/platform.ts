@@ -21,9 +21,14 @@ export function defaultShell(): string {
   return process.env.SHELL || userInfo().shell || '/bin/zsh'
 }
 
-/** A login shell on macOS loads the user's profile; PowerShell needs no flag. */
-export function defaultShellArgs(): string[] {
-  return isWindows ? ['-NoLogo'] : ['-l']
+/**
+ * A login shell on macOS loads the user's profile and keeps the PATH it was given. On Linux (the
+ * Docker image) `/etc/profile` sets the PATH from scratch and would drop `orq`, so the shell starts
+ * the way Linux terminals do: interactive, not login. PowerShell needs no flag.
+ */
+export function defaultShellArgs(platform: NodeJS.Platform = process.platform): string[] {
+  if (platform === 'win32') return ['-NoLogo']
+  return platform === 'darwin' ? ['-l'] : []
 }
 
 /** Asks a process tree to close: SIGHUP to the group on macOS, a plain close on Windows. */

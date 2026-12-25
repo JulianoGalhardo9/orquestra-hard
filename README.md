@@ -6,7 +6,7 @@ App desktop que orquestra agentes de IA de código num canvas infinito. Cada age
 
 ![Um canvas com três terminais e uma nota, ligados por cordas](docs/images/canvas.png)
 
-> **Em desenvolvimento.** Testado no Windows 11. O código já prevê o macOS, mas as versões recentes ainda não foram testadas nele. Não há instalador: o app é gerado a partir do código.
+> **Em desenvolvimento.** Testado no Windows 11 e no macOS. Não há instalador: o app é gerado a partir do código ou roda pelo Docker.
 
 ## O que ele faz
 
@@ -35,6 +35,30 @@ npm run dev
 ```
 
 Para gerar o app, use `npm run build`. No Windows, o resultado fica em `release/win-unpacked/Orquestra Hard.exe`.
+
+### Com Docker
+
+Outra forma de rodar, sem instalar Node nem Claude Code no computador: só o [Docker](https://docs.docker.com/get-docker/). O app roda num contêiner Linux e aparece no navegador.
+
+```
+git clone https://github.com/JulianoGalhardo9/orquestra-hard.git
+cd orquestra-hard
+docker compose build
+docker compose run --rm orquestra login
+docker compose up
+```
+
+1. A primeira construção leva alguns minutos e precisa de uns 8 GB livres.
+2. O `login` entra no Claude Code pelo seu terminal: abra o link que ele mostra, autorize e cole o código de volta. Ele fica salvo no volume do contêiner, então só é preciso uma vez. Sem ele, o app abre, mas os agentes Claude pedem login.
+3. O `up` mostra um link `http://localhost:6080/vnc.html#...` com a senha. Abra-o no navegador.
+4. Os agentes só enxergam a pasta `projects/` deste repositório, que aparece como `/projects` no app. Para usar outra pasta, rode com `ORQ_PROJECTS=/caminho/da/pasta docker compose up`.
+5. Para parar: `Ctrl+C` no terminal onde rodou o compose, ou `docker compose down`.
+
+No Linux, os arquivos dos projetos precisam ser do mesmo usuário do contêiner. Antes do primeiro `up`, rode `echo "ORQ_UID=$(id -u)" > .env`.
+
+Opções no `.env` ou na linha de comando: `ORQ_PORT` (porta, padrão 6080), `ORQ_PASSWORD` (senha fixa de 8 ou mais caracteres; vazia, uma nova a cada início) e `ORQ_PROJECTS` (pasta dos projetos).
+
+A tela só abre neste computador (`127.0.0.1`) e com a senha. Quem a abre controla os terminais: não publique essa porta na rede.
 
 ## Primeiros passos
 
