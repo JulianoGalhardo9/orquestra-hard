@@ -2,7 +2,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { delimiter, join, relative } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { defaultShell, findExecutable, runnable, systemTool } from './platform'
+import { defaultShell, defaultShellArgs, findExecutable, runnable, systemTool } from './platform'
 
 let dir: string
 
@@ -48,5 +48,13 @@ describe.runIf(process.platform === 'win32')('Windows tools', () => {
       expect(file).toMatch(/^[A-Z]:\\/i)
       expect(existsSync(file)).toBe(true)
     }
+  })
+})
+
+describe('defaultShellArgs', () => {
+  it('starts a login shell only on macOS, where the profile keeps the PATH it was given', () => {
+    expect(defaultShellArgs('darwin')).toEqual(['-l'])
+    expect(defaultShellArgs('linux')).toEqual([])
+    expect(defaultShellArgs('win32')).toEqual(['-NoLogo'])
   })
 })

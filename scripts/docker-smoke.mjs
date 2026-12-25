@@ -1,8 +1,8 @@
 // Opens the container the way a person does: the link of the log, in a browser, typing in a
 // terminal. Run after `docker compose up -d --build`, with an empty home volume.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { userInfo } from 'node:os'
 import { chromium } from '@playwright/test'
 
@@ -29,6 +29,10 @@ async function open(url) {
   return page
 }
 
+// A new project folder each run, deleted at the end: Docker Desktop may still see a folder that
+// was deleted on the computer, and a fixed name would meet it.
+const name = `smoke-${Date.now()}`
+
 try {
   const url = await link(docker(['compose', 'ps', '-q', 'orquestra']).trim())
   const start = await open(url)
@@ -51,13 +55,13 @@ try {
   docker(['compose', 'down'])
 
   // A project with a terminal already in it, so the test needs no clicks to get one.
-  const path = '/projects/demo'
+  const path = `/projects/${name}`
   const id = createHash('sha256').update(path).digest('hex').slice(0, 16)
   const workspace = {
     version: 2,
     id,
     path,
-    name: 'demo',
+    name,
     edges: [],
     viewport: { x: 20, y: 20, zoom: 1 },
     updatedAt: new Date().toISOString(),
@@ -81,9 +85,11 @@ try {
   const page = await open(await link(container))
   await page.screenshot({ path: 'test-results/docker-project.png' })
   await page.mouse.click(700, 400)
-  await page.keyboard.type('(orq peers; claude --version; id -u) > out.txt 2>&1')
+  // Over VNC the click reaches the app a moment later: typed too soon, the first keys are lost.
+  await wait(1500)
+  await page.keyboard.type('(orq peers; claude --version; id -u) > out.txt 2>&1', { delay: 20 })
   await page.keyboard.press('Enter')
-  const file = 'projects/demo/out.txt'
+  const file = `projects/${name}/out.txt`
   const last = new RegExp(`^${userInfo().uid}$`, 'm')
   const output = await until('terminal output', () => existsSync(file) && last.test(readFileSync(file, 'utf8')) && readFileSync(file, 'utf8')).finally(
     () => page.screenshot({ path: 'test-results/docker-terminal.png' }),
@@ -92,6 +98,17 @@ try {
   if (!output.includes('Nada conectado') || !output.includes('Claude Code')) throw new Error('orq or claude is missing')
   console.log('ok: a terminal works, with orq and claude, and writes to the folder of this computer')
 
+  // Signing in happens in the computer's terminal: it must show the link and wait for the code.
+  const login = spawn('docker', ['compose', 'run', '--rm', '-T', '--name', 'orq-smoke-login', 'orquestra', 'login'])
+  let said = ''
+  login.stdout.on('data', (chunk) => (said += chunk))
+  login.stderr.on('data', (chunk) => (said += chunk))
+  await until('login link', () => said.includes('claude.ai/oauth/authorize') && said.includes('Paste code'), 60).finally(() => {
+    execFileSync('docker', ['rm', '-f', 'orq-smoke-login'], { stdio: 'ignore' })
+    login.kill()
+  })
+  console.log('ok: login shows its link and waits for the code')
+
   const stopping = Date.now()
   docker(['stop', container])
   const code = docker(['inspect', '-f', '{{.State.ExitCode}}', container]).trim()
@@ -99,4 +116,6 @@ try {
   console.log(`ok: stops by itself (code ${code})`)
 } finally {
   await browser.close()
+  // Only the folder of this run; the rest of projects/ is the user's.
+  rmSync(`projects/${name}`, { recursive: true, force: true })
 }

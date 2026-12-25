@@ -37,6 +37,9 @@ Use npm. Confira a documentação da versão instalada antes de usar as APIs de 
 - `npm run test:e2e`: build e testes do app rodando (Playwright no Electron)
 - `ORQ_E2E_APP=<exe> npx playwright test`: os mesmos testes no app empacotado (`release/win-unpacked`)
 - `npm run build`: gera o app do sistema atual (`.app` no macOS, pasta `release/win-unpacked` no Windows, sem instalador)
+- `docker compose up --build`: app num contêiner Linux, visto no navegador por noVNC (`Dockerfile`, `compose.yaml`, `docker/`)
+- `docker compose run --rm orquestra login`: login do Claude Code pelo terminal do computador, salvo no volume do contêiner
+- `node scripts/docker-smoke.mjs`: teste do contêiner, depois de `docker compose up -d --build`
 - O GitHub Actions roda `check` e o build no Windows e no macOS (`.github/workflows/check.yml`)
 - `npx electron scripts/icon.cjs`: gera `resources/icon.png` a partir do `icon.svg`
 
@@ -175,6 +178,8 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - **Ambiente herdado**: aberto de dentro de um Claude Code, o app herda `CLAUDE_CODE_*`. O PTY remove essas variáveis (`isInheritedClaudeSessionVar`); sem isso o Claude interno não salva a conversa.
 - **Versões do Claude Code**: hook que a versão instalada não conhece trava o início numa tela de aviso. Evento novo entra em `HOOKS` com `since` (`src/main/agents/orchestra.ts`).
 - **Índice do git copiado**: preserve a data do arquivo (`utimes`), ou o git confia em dados velhos e ignora edições do mesmo tamanho.
+- **Shell no Linux (Docker)**: o `/etc/profile` refaz o PATH e apagaria o `orq`. No Linux o shell abre sem `-l` (`defaultShellArgs`).
+- **Teclado pelo VNC**: o clique chega ao app um instante depois. Testes que digitam logo após clicar perdem as primeiras teclas.
 - **Testes do app**: use `ORQ_HOME` temporário e `--workspace=<pasta>` (veja `e2e/helpers.ts`). Nunca rode testes contra o `~/.orquestra` real.
 - **Electron**: desde a 45 ele baixa o binário só no primeiro `require`. O `postinstall` força esse download.
 - **Diferenças de sistema**: ficam em `src/main/platform.ts`. Código para Windows sem teste numa máquina Windows é marcado como não testado.
@@ -188,4 +193,4 @@ Curto, direto, em pt-BR. O botão diz o que faz ("Conectar", "Encerrar agente").
 - [x] **Fase 4, isolamento**: um worktree por agente (opcional ao criar), ver diff, trazer mudanças ou descartar.
 - [ ] **Fase 5, expansão**: Líder cria agentes pelo `orq` (com o ok do usuário), adaptadores Codex e Gemini, resumo do que aconteceu enquanto estive fora.
 
-Fora do escopo por enquanto: Linux, app móvel, contas, nuvem, navegador embutido, simuladores.
+Fora do escopo por enquanto: Linux nativo (só pelo Docker), app móvel, contas, nuvem, navegador embutido, simuladores.

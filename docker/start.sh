@@ -3,6 +3,12 @@
 set -eu
 umask 077
 
+# `docker compose run --rm orquestra login`: signs in to Claude Code from the computer's terminal,
+# where the link and the code can be copied. The login stays in the home volume the app uses.
+if [ "${1:-}" = login ]; then
+  exec claude auth login
+fi
+
 run=$(mktemp -d)
 # Whoever opens this screen controls the terminals, and any site can try to reach a local port.
 # VNC reads 8 characters.

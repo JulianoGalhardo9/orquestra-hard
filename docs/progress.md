@@ -13,6 +13,7 @@ Estado do projeto para continuar de qualquer máquina. Atualize ao fim de cada f
 - **Líder real**: visto no Windows em 2026-12-23. Um Claude (Haiku) pediu um Revisor, passou a tarefa após o ok e recebeu a resposta (`e2e/claude.spec.ts`).
 - **macOS**: verificado em 2026-12-24. Suíte completa e os dois testes com Claude real passam (Claude Code 2.1.308). Dois problemas achados aqui e corrigidos: o hook `Interrupt` travava versões antigas do Claude numa tela de aviso, e o "Mudanças" podia ignorar uma edição do mesmo tamanho (racy git).
 - **GitHub**: configurado em 2026-12-24. Relato privado de falhas, descrição, tags e regra "Protect main" (sem exclusão nem force push; push direto continua liberado).
+- **Docker**: concluído em 2026-12-25, na branch `docker`. Imagem Linux com o app visto no navegador (noVNC); o teste `scripts/docker-smoke.mjs` passa no macOS (Apple Silicon): senha, terminal com `orq` e `claude`, gravação em `projects/` e parada limpa. O login (`docker compose run --rm orquestra login`) mostra o link e espera o código, também no teste; o login completo, com uma conta de verdade, não foi testado.
 - **Próximo passo**: adaptadores Codex e Gemini.
 
 ## O que já funciona
